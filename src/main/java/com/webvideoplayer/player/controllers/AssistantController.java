@@ -4,9 +4,12 @@ import com.webvideoplayer.player.dto.AiSettingsDtos.ConfigResponse;
 import com.webvideoplayer.player.dto.AiSettingsDtos.UpdateRequest;
 import com.webvideoplayer.player.dto.AssistantDtos.ChatRequest;
 import com.webvideoplayer.player.dto.AssistantDtos.ChatResponse;
+import com.webvideoplayer.player.dto.AssistantDtos.ImportConfirmRequest;
+import com.webvideoplayer.player.dto.TmdbDtos;
 import com.webvideoplayer.player.dto.AssistantDtos.StatusResponse;
 import com.webvideoplayer.player.services.impl.AssistantConfigService;
 import com.webvideoplayer.player.services.impl.AssistantService;
+import com.webvideoplayer.player.services.impl.TmdbSettingsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -28,6 +31,7 @@ public class AssistantController {
 
     private final AssistantService assistantService;
     private final AssistantConfigService configService;
+    private final TmdbSettingsService tmdbSettingsService;
 
     /*
      * Lets the UI hide the assistant unless it is switched on and has
@@ -47,6 +51,36 @@ public class AssistantController {
     @PostMapping("/chat")
     public ChatResponse chat(@RequestBody ChatRequest request) {
         return assistantService.chat(request);
+    }
+
+    /*
+     * The user picked a TMDB match for a pending movie import.
+     */
+    @PostMapping("/import/confirm")
+    public ChatResponse confirmImport(
+            @RequestBody ImportConfirmRequest request
+    ) {
+        return assistantService.confirmImport(request);
+    }
+
+    /* TMDB API key (used for importing movies). Write-only. */
+    @GetMapping("/tmdb")
+    public TmdbDtos.ConfigResponse getTmdbConfig() {
+        return tmdbSettingsService.getConfig();
+    }
+
+    @PutMapping("/tmdb")
+    public TmdbDtos.ConfigResponse saveTmdbKey(
+            @RequestBody TmdbDtos.KeyRequest request
+    ) {
+        return tmdbSettingsService.saveKey(
+                request == null ? null : request.apiKey()
+        );
+    }
+
+    @DeleteMapping("/tmdb")
+    public TmdbDtos.ConfigResponse clearTmdbKey() {
+        return tmdbSettingsService.clearKey();
     }
 
     /*

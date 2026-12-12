@@ -9,6 +9,7 @@ import com.webvideoplayer.player.dto.AssistantDtos.ChatRequest;
 import com.webvideoplayer.player.dto.AssistantDtos.ChatResponse;
 import com.webvideoplayer.player.dto.AssistantDtos.ChatResult;
 import com.webvideoplayer.player.dto.AssistantDtos.ChatTurn;
+import com.webvideoplayer.player.dto.AssistantDtos.ImportConfirmRequest;
 import com.webvideoplayer.player.dto.GenreDTO;
 import com.webvideoplayer.player.dto.TagDTO;
 import com.webvideoplayer.player.dto.VideoMetadata;
@@ -34,6 +35,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -88,8 +91,11 @@ public class AssistantService {
 
             Reply with ONE JSON object and nothing else:
             {
-              "action": "search", "play" or "identify",
+              "action": "search", "play", "identify" or "import",
               "actorName": "",
+              "collectionName": "",
+              "movieTitle": "",
+              "movieYear": null,
               "plotKeywords": [ ... ],
               "searchTerms": [ ... ],
               "similarTo": [ ... ]
@@ -108,6 +114,13 @@ public class AssistantService {
             movie's plot summary, including synonyms (for example \
             "time loop", "repeat", "same day", "relive"). Also fill \
             "searchTerms" with any title, actor or genre clues.
+
+            - Use "import" when the user wants to add, move or import a \
+            movie file from their computer into a collection. Their file \
+            path appears as <file>. Set "collectionName" to the collection \
+            they named, copied exactly from AVAILABLE COLLECTIONS (empty if \
+            they did not name one). Set "movieTitle" and "movieYear" only \
+            if the user stated them (otherwise empty and null).
 
             - "searchTerms": up to 6 short keywords likely to appear in a \
             movie title, genre, tag, actor, director or studio name \
@@ -168,6 +181,7 @@ public class AssistantService {
             """;
 
     private final LlmProvider llmProvider;
+    private final MovieImportService movieImportService;
     private final MediaItemRepository mediaItemRepository;
     private final CollectionService collectionService;
     private final PersonRepository personRepository;
@@ -176,6 +190,30 @@ public class AssistantService {
 
     public boolean isEnabled() {
         return llmProvider.isConfigured();
+    }
+
+    /** Runs a movie import the user confirmed from the chat. */
+    public ChatResponse confirmImport(ImportConfirmRequest request) {
+        if (!llmProvider.isConfigured()) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "The AI assistant is not configured"
+            );
+        }
+
+        if (request == null
+                || request.token() == null
+                || request.tmdbId() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Missing import details"
+            );
+        }
+
+        return movieImportService.confirm(
+                request.token(),
+                request.tmdbId()
+        );
     }
 
     public ChatResponse chat(ChatRequest request) {
@@ -189,9 +227,12 @@ public class AssistantService {
         String playActorId = request == null ? null : request.playActorId();
         boolean directPlay = playActorId != null && !playActorId.isBlank();
 
-        String message = request == null || request.message() == null
+        String rawMessage = request == null || request.message() == null
                 ? ""
                 : request.message().trim();
+
+        PathScan messageScan = scanPaths(rawMessage);
+        String message = messageScan.redacted();
 
         if (message.isEmpty() && !directPlay) {
             throw new ResponseStatusException(
@@ -200,7 +241,7 @@ public class AssistantService {
             );
         }
 
-        if (message.length() > MAX_MESSAGE_CHARS) {
+        if (rawMessage.length() > MAX_MESSAGE_CHARS) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Message must be at most " + MAX_MESSAGE_CHARS
@@ -210,7 +251,9 @@ public class AssistantService {
 
         List<LlmMessage> history = sanitizeHistory(request.history());
 
-        List<String> collectionIds = collectionService.getAllCollections()
+        List<Collection> collections = collectionService.getAllCollections();
+
+        List<String> collectionIds = collections
                 .stream()
                 .map(Collection::getId)
                 .distinct()
@@ -230,7 +273,30 @@ public class AssistantService {
         }
 
         try {
-            SearchPlan plan = planSearch(message, history);
+            SearchPlan plan = planSearch(message, history, collections);
+
+            if (plan.isImport()) {
+                String path = messageScan.path() != null
+                        ? messageScan.path()
+                        : pathFromHistory(request.history());
+
+                if (path == null) {
+                    return new ChatResponse(
+                            "Tell me where the movie file is, for example "
+                                    + "D:\\Downloads\\Movie.mkv, and which "
+                                    + "collection to put it in.",
+                            List.of()
+                    );
+                }
+
+                return movieImportService.prepare(
+                        path,
+                        collections,
+                        plan.collectionName(),
+                        plan.movieTitle(),
+                        plan.movieYear()
+                );
+            }
 
             if (plan.isPlay()) {
                 return handlePlayRequest(plan.actorName(), collectionIds);
@@ -291,9 +357,19 @@ public class AssistantService {
      * Step 1: understand the request
      * ------------------------------------------------------------- */
 
-    private SearchPlan planSearch(String message, List<LlmMessage> history) {
+    private SearchPlan planSearch(
+            String message,
+            List<LlmMessage> history,
+            List<Collection> collections
+    ) {
+        String collectionList = collections.stream()
+                .map(c -> truncate(String.valueOf(c.getTitle()), 60))
+                .collect(Collectors.joining("; "));
+
         List<LlmMessage> messages = new ArrayList<>();
-        messages.add(LlmMessage.system(INTENT_PROMPT));
+        messages.add(LlmMessage.system(
+                INTENT_PROMPT + "\nAVAILABLE COLLECTIONS: " + collectionList
+        ));
         messages.addAll(history);
         messages.add(LlmMessage.user(message));
 
@@ -316,8 +392,27 @@ public class AssistantService {
                         : ""
         );
 
+        boolean isImport = "import".equalsIgnoreCase(
+                json.get("action") instanceof String action3
+                        ? action3.trim()
+                        : ""
+        );
+
+        Integer movieYear = json.get("movieYear") instanceof Number n
+                && n.intValue() >= 1888 && n.intValue() <= 2100
+                ? n.intValue()
+                : null;
+
         return new SearchPlan(
                 play,
+                isImport,
+                json.get("collectionName") instanceof String c
+                        ? truncate(c.trim(), 80)
+                        : "",
+                json.get("movieTitle") instanceof String t
+                        ? truncate(t.trim(), 120)
+                        : "",
+                movieYear,
                 identify,
                 cleanKeywords(json.get("plotKeywords")),
                 actorName,
@@ -886,6 +981,90 @@ public class AssistantService {
         return items.stream().limit(max).toList();
     }
 
+    /* ---------------------------------------------------------------
+     * File paths typed by the user are detected on the server and kept
+     * out of everything sent to the language model.
+     * ------------------------------------------------------------- */
+
+    private static final String VIDEO_EXT = "mp4|mkv|avi|mov|webm|m4v|ts";
+
+    private static final Pattern QUOTED_PATH = Pattern.compile(
+            "[\"'\u201C\u2018]([A-Za-z]:[\\\\/][^\"'\u201D\u2019\\r\\n]+)[\"'\u201D\u2019]"
+    );
+    private static final Pattern VIDEO_PATH = Pattern.compile(
+            "[A-Za-z]:[\\\\/][^\"'<>|?*\\r\\n]*?\\.(?:" + VIDEO_EXT + ")(?![A-Za-z0-9])",
+            Pattern.CASE_INSENSITIVE
+    );
+    private static final Pattern ANY_PATH = Pattern.compile(
+            "(?:[A-Za-z]:[\\\\/]|\\\\\\\\[^\\s\\\\/]+[\\\\/])[^\\s\"'<>|?*]*"
+    );
+
+    private record PathScan(String path, String redacted) {
+    }
+
+    private PathScan scanPaths(String text) {
+        String path = null;
+        String redacted = text;
+
+        Matcher quoted = QUOTED_PATH.matcher(text);
+
+        if (quoted.find()) {
+            String candidate = quoted.group(1).trim();
+
+            if (hasVideoExtension(candidate)) {
+                path = candidate;
+            }
+        }
+
+        if (path == null) {
+            Matcher video = VIDEO_PATH.matcher(text);
+
+            if (video.find()) {
+                path = video.group().trim();
+            }
+        }
+
+        redacted = QUOTED_PATH.matcher(redacted).replaceAll("<file>");
+        redacted = VIDEO_PATH.matcher(redacted).replaceAll("<file>");
+        redacted = ANY_PATH.matcher(redacted).replaceAll("<file>");
+
+        return new PathScan(path, redacted);
+    }
+
+    private boolean hasVideoExtension(String path) {
+        return Pattern.compile(
+                "\\.(?:" + VIDEO_EXT + ")$", Pattern.CASE_INSENSITIVE
+        ).matcher(path).find();
+    }
+
+    /** The most recent file path the user typed in this conversation. */
+    private String pathFromHistory(List<ChatTurn> history) {
+        if (history == null) {
+            return null;
+        }
+
+        for (int i = history.size() - 1;
+             i >= Math.max(0, history.size() - MAX_HISTORY_TURNS);
+             i--) {
+            ChatTurn turn = history.get(i);
+
+            if (turn == null
+                    || !"user".equals(turn.role())
+                    || turn.content() == null) {
+                continue;
+            }
+
+            String content = truncate(turn.content(), 2000);
+            String found = scanPaths(content).path();
+
+            if (found != null) {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
     private List<LlmMessage> sanitizeHistory(List<ChatTurn> history) {
         if (history == null || history.isEmpty()) {
             return List.of();
@@ -901,7 +1080,10 @@ public class AssistantService {
                 continue;
             }
 
-            String content = truncate(turn.content().trim(), MAX_HISTORY_CHARS);
+            String content = truncate(
+                    scanPaths(truncate(turn.content().trim(), 2000)).redacted(),
+                    MAX_HISTORY_CHARS
+            );
 
             if ("user".equals(turn.role())) {
                 cleaned.add(LlmMessage.user(content));
@@ -980,6 +1162,10 @@ public class AssistantService {
 
     private record SearchPlan(
             boolean play,
+            boolean isImport,
+            String collectionName,
+            String movieTitle,
+            Integer movieYear,
             boolean identify,
             List<String> plotKeywords,
             String actorName,

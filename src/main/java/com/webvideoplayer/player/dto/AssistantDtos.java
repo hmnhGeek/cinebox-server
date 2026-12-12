@@ -52,25 +52,52 @@ public final class AssistantDtos {
     ) {
     }
 
+    /** One TMDB match the user can choose when importing a movie. */
+    public record ImportCandidate(
+            long tmdbId,
+            String title,
+            Integer year,
+            String overview
+    ) {
+    }
+
     /**
-     * @param action     NONE, PLAY (open {@code playTarget} now) or
+     * A pending movie import awaiting the user's choice. The file path is
+     * kept on the server under {@code token}; only the file name is sent.
+     */
+    public record ImportPlan(
+            String token,
+            String fileName,
+            String collectionTitle,
+            List<ImportCandidate> candidates
+    ) {
+    }
+
+    /** The user's pick for a pending import. */
+    public record ImportConfirmRequest(String token, Long tmdbId) {
+    }
+
+    /**
+     * @param action     NONE, PLAY (open {@code playTarget} now),
      *                   CLARIFY (ask the user to pick from {@code options})
+     *                   or IMPORT_CONFIRM (show {@code importPlan})
      */
     public record ChatResponse(
             String reply,
             List<ChatResult> results,
             String action,
             ChatResult playTarget,
-            List<ActorOption> options
+            List<ActorOption> options,
+            ImportPlan importPlan
     ) {
 
         public ChatResponse(String reply, List<ChatResult> results) {
-            this(reply, results, "NONE", null, List.of());
+            this(reply, results, "NONE", null, List.of(), null);
         }
 
         public static ChatResponse play(String reply, ChatResult target) {
             return new ChatResponse(
-                    reply, List.of(), "PLAY", target, List.of()
+                    reply, List.of(), "PLAY", target, List.of(), null
             );
         }
 
@@ -79,7 +106,7 @@ public final class AssistantDtos {
                 List<ActorOption> options
         ) {
             return new ChatResponse(
-                    reply, List.of(), "CLARIFY", null, options
+                    reply, List.of(), "CLARIFY", null, options, null
             );
         }
     }
