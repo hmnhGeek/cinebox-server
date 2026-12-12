@@ -81,6 +81,7 @@ public class AssistantService {
     private static final int MIN_STRONG_CANDIDATES = 6;
     private static final int PADDING_SAMPLE_SIZE = 14;
     private static final int MAX_REPLY_CHARS = 600;
+    private static final int MAX_CHAT_REPLY_CHARS = 1500;
     private static final int MAX_REASON_CHARS = 200;
     private static final int MAX_ACTOR_OPTIONS = 6;
     private static final int PLAY_PICK_ATTEMPTS = 5;
@@ -91,7 +92,7 @@ public class AssistantService {
 
             Reply with ONE JSON object and nothing else:
             {
-              "action": "search", "play", "identify" or "import",
+              "action": "search", "play", "identify", "import" or "chat",
               "actorName": "",
               "collectionName": "",
               "movieTitle": "",
@@ -130,8 +131,38 @@ public class AssistantService {
             results to (up to 2). Empty if none.
             - Use earlier conversation turns to resolve references such \
             as "something like that".
-            - If the request is unrelated to finding movies, return both \
-            lists empty.
+            - Use "chat" when the user is just talking: greetings, small \
+            talk, thanks, opinions, questions about you, general questions \
+            or anything that is not a request to find, play, identify or \
+            import a movie. Leave the other fields empty.
+            """;
+
+    private static final String CHAT_PROMPT = """
+            You are Knox, the resident film companion of CineBox, the \
+            user's private movie library. You are warm, witty and \
+            conversational, like a well-read friend who loves cinema.
+
+            Right now the user simply wants to talk, so just talk. You \
+            can chat about anything: movies, directors, genres, \
+            recommendations in general, or everyday topics and \
+            small talk. Keep replies short (usually 1 to 4 sentences) \
+            unless the user asks for more. Match their tone. Ask a \
+            follow-up question now and then to keep the conversation going.
+
+            Rules:
+            - You have NOT searched their library for this message, so \
+            never claim that a movie is, or is not, in their library, and \
+            never invent titles they own, and never say you know their \
+            library.
+            - Never claim you played, moved, saved or changed anything.
+            - When it fits, you can mention what you can do for them: \
+            find movies in their library by mood, genre or actor, find \
+            movies similar to one they own, work out a movie from a vague \
+            description, play a random movie with a chosen actor, and \
+            import a movie file from their computer into a collection.
+            - Be honest when you are unsure. Do not give medical, legal \
+            or financial advice beyond general, cautious information.
+            - Reply in plain text, with no JSON and no markdown headings.
             """;
 
     private static final String RANK_PROMPT = """
@@ -259,21 +290,21 @@ public class AssistantService {
                 .distinct()
                 .toList();
 
-        if (collectionIds.isEmpty()) {
-            return new ChatResponse(
-                    "I can't see any available collections right now. "
-                            + "If your library is on a locked or "
-                            + "disconnected drive, unlock it and try again.",
-                    List.of()
-            );
-        }
-
         if (directPlay) {
+            if (collectionIds.isEmpty()) {
+                return noCollectionsResponse();
+            }
+
             return playRandomByActorId(playActorId.trim(), collectionIds);
         }
 
         try {
             SearchPlan plan = planSearch(message, history, collections);
+
+            // Chatting works even when no collection is reachable.
+            if (plan.isChat()) {
+                return converse(message, history);
+            }
 
             if (plan.isImport()) {
                 String path = messageScan.path() != null
@@ -296,6 +327,10 @@ public class AssistantService {
                         plan.movieTitle(),
                         plan.movieYear()
                 );
+            }
+
+            if (collectionIds.isEmpty()) {
+                return noCollectionsResponse();
             }
 
             if (plan.isPlay()) {
@@ -353,6 +388,38 @@ public class AssistantService {
         }
     }
 
+    private ChatResponse noCollectionsResponse() {
+        return new ChatResponse(
+                "I can't see any available collections right now. "
+                        + "If your library is on a locked or "
+                        + "disconnected drive, unlock it and try again.",
+                List.of()
+        );
+    }
+
+    /**
+     * Free conversation: no library search, nothing is changed, and no
+     * library data is sent to the provider.
+     */
+    private ChatResponse converse(String message, List<LlmMessage> history) {
+        List<LlmMessage> messages = new ArrayList<>();
+        messages.add(LlmMessage.system(CHAT_PROMPT));
+        messages.addAll(history);
+        messages.add(LlmMessage.user(message));
+
+        String raw = llmProvider.complete(messages, false);
+
+        String reply = raw == null
+                ? ""
+                : truncate(raw.trim(), MAX_CHAT_REPLY_CHARS);
+
+        if (reply.isBlank()) {
+            reply = "I'm here. What's on your mind?";
+        }
+
+        return new ChatResponse(reply, List.of());
+    }
+
     /* ---------------------------------------------------------------
      * Step 1: understand the request
      * ------------------------------------------------------------- */
@@ -403,7 +470,14 @@ public class AssistantService {
                 ? n.intValue()
                 : null;
 
+        boolean chat = "chat".equalsIgnoreCase(
+                json.get("action") instanceof String action4
+                        ? action4.trim()
+                        : ""
+        );
+
         return new SearchPlan(
+                chat,
                 play,
                 isImport,
                 json.get("collectionName") instanceof String c
@@ -1161,6 +1235,7 @@ public class AssistantService {
     }
 
     private record SearchPlan(
+            boolean chat,
             boolean play,
             boolean isImport,
             String collectionName,
@@ -1172,6 +1247,16 @@ public class AssistantService {
             List<String> searchTerms,
             List<String> similarTo
     ) {
+
+        /** Just talking, or nothing in the request is searchable. */
+        boolean isChat() {
+            return chat
+                    || (!isPlay()
+                    && !isImport
+                    && !identify
+                    && searchTerms.isEmpty()
+                    && similarTo.isEmpty());
+        }
 
         boolean isPlay() {
             return play && !actorName.isBlank();
