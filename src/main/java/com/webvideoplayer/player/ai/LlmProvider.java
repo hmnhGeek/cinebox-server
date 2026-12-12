@@ -10,8 +10,19 @@ import java.util.List;
  */
 public interface LlmProvider {
 
-    /** True when the provider has everything it needs to be called. */
+    /**
+     * True when the assistant is switched on and the provider has
+     * everything it needs to be called.
+     */
     boolean isConfigured();
+
+    /**
+     * Checks that a candidate API key is accepted by the provider.
+     *
+     * @throws LlmProviderException with the provider's HTTP status when
+     *                              the key is rejected or the call fails
+     */
+    void verifyApiKey(String apiKey);
 
     /**
      * Sends a conversation and returns the model's text reply.

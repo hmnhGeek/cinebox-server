@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.ai;
 
+import com.webvideoplayer.player.services.impl.AiSettingsService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -20,19 +21,19 @@ import java.util.Map;
  * Groq implementation of {@link LlmProvider}, using Groq's
  * OpenAI-compatible chat completions API.
  *
- * The API key comes from configuration (environment variable
- * GROQ_API_KEY) and is never logged or returned to callers.
+ * The API key comes only from the Settings page and is never logged or
+ * returned to callers.
  */
 @Slf4j
 @Component
 public class GroqLlmProvider implements LlmProvider {
 
-    private final String apiKey;
+    private final AiSettingsService aiSettings;
     private final String model;
     private final RestClient client;
 
     public GroqLlmProvider(
-            @Value("${cinebox.ai.groq.api-key:}") String apiKey,
+            AiSettingsService aiSettings,
             @Value("${cinebox.ai.groq.base-url:https://api.groq.com/openai/v1}")
             String baseUrl,
             @Value("${cinebox.ai.groq.model:openai/gpt-oss-120b}")
@@ -40,7 +41,7 @@ public class GroqLlmProvider implements LlmProvider {
             @Value("${cinebox.ai.groq.timeout-seconds:30}")
             int timeoutSeconds
     ) {
-        this.apiKey = apiKey == null ? "" : apiKey.trim();
+        this.aiSettings = aiSettings;
         this.model = model;
 
         HttpClient httpClient = HttpClient.newBuilder()
@@ -59,13 +60,37 @@ public class GroqLlmProvider implements LlmProvider {
 
     @Override
     public boolean isConfigured() {
-        return !apiKey.isEmpty();
+        return aiSettings.isActive();
+    }
+
+    @Override
+    public void verifyApiKey(String apiKey) {
+        try {
+            client.get()
+                    .uri("/models")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientResponseException e) {
+            throw new LlmProviderException(
+                    "The AI provider rejected the key.",
+                    e.getStatusCode().value()
+            );
+        } catch (RestClientException e) {
+            throw new LlmProviderException(
+                    "The AI provider could not be reached.", e
+            );
+        }
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public String complete(List<LlmMessage> messages, boolean jsonMode) {
-        if (!isConfigured()) {
+        String apiKey = aiSettings.isEnabled()
+                ? aiSettings.getApiKey().orElse("")
+                : "";
+
+        if (apiKey.isEmpty()) {
             throw new LlmProviderException(
                     "The AI provider is not configured.", 0
             );
