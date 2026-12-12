@@ -318,6 +318,43 @@ public interface MediaItemRepository
     );
 
     /*
+     * Finds videos whose plot or outline contains the given text.
+     * Used to identify a movie from a vague description.
+     */
+    @Query(
+            value = """
+                    SELECT DISTINCT mi
+                    FROM MediaItem mi
+                    JOIN MediaMetadata md ON md.mediaItem = mi
+                    WHERE mi.collection.id IN :collectionIds
+                      AND (
+                          LOWER(COALESCE(md.plot, ''))
+                              LIKE LOWER(CONCAT('%', :query, '%'))
+                          OR LOWER(COALESCE(md.outline, ''))
+                              LIKE LOWER(CONCAT('%', :query, '%'))
+                      )
+                    ORDER BY mi.title ASC
+                    """,
+            countQuery = """
+                    SELECT COUNT(DISTINCT mi.id)
+                    FROM MediaItem mi
+                    JOIN MediaMetadata md ON md.mediaItem = mi
+                    WHERE mi.collection.id IN :collectionIds
+                      AND (
+                          LOWER(COALESCE(md.plot, ''))
+                              LIKE LOWER(CONCAT('%', :query, '%'))
+                          OR LOWER(COALESCE(md.outline, ''))
+                              LIKE LOWER(CONCAT('%', :query, '%'))
+                      )
+                    """
+    )
+    Page<MediaItem> searchByPlot(
+            @Param("query") String query,
+            @Param("collectionIds") List<String> collectionIds,
+            Pageable pageable
+    );
+
+    /*
      * Searches distinct actors by name.
      */
     @Query(

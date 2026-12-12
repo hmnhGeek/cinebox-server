@@ -26,8 +26,21 @@ public final class AssistantDtos {
     ) {
     }
 
-    /** A recommended video with the model's short explanation. */
-    public record ChatResult(VideoMetadata video, String reason) {
+    /**
+     * A recommended video with the model's short explanation.
+     *
+     * @param confidence HIGH, MEDIUM or LOW when identifying a movie from a
+     *                   description; null for ordinary recommendations
+     */
+    public record ChatResult(
+            VideoMetadata video,
+            String reason,
+            String confidence
+    ) {
+
+        public ChatResult(VideoMetadata video, String reason) {
+            this(video, reason, null);
+        }
     }
 
     /** A person the user can pick when a name is ambiguous. */
