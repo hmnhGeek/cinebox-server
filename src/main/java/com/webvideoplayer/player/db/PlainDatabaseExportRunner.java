@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import java.nio.file.Path;
 
 /**
- * Developer tool: when {@code cinebox.db.export-plain-to} names a file, a
+ * Developer tool: when {@code cinebox.database.export-plain-to} names a file, a
  * plain (UNENCRYPTED) snapshot of the database is written there at startup.
  * The live encrypted database is not changed. Delete the copy after use.
  */
@@ -23,10 +23,10 @@ public class PlainDatabaseExportRunner implements ApplicationRunner {
     private final String encryption;
 
     public PlainDatabaseExportRunner(
-            @Value("${cinebox.db.path:./data/cinebox.db}") Path db,
-            @Value("${cinebox.db.key-file:}") String keyFileSetting,
-            @Value("${cinebox.db.export-plain-to:}") String target,
-            @Value("${cinebox.db.encryption:on}") String encryption) {
+            @Value("${cinebox.database.path:./data/cinebox.db}") Path db,
+            @Value("${cinebox.database.key-file:}") String keyFileSetting,
+            @Value("${cinebox.database.export-plain-to:}") String target,
+            @Value("${cinebox.database.encryption:on}") String encryption) {
         this.db = db;
         this.keyFileSetting = keyFileSetting;
         this.target = target;

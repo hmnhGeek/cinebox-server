@@ -60,6 +60,11 @@ public final class DatabaseEncryption {
                 + "?" + CIPHER_PARAMS + "&key=" + key;
     }
 
+    /** URL with the cipher settings but no key (the key is passed separately). */
+    public static String keylessEncryptedUrl(Path db) {
+        return plainUrl(db) + "?" + CIPHER_PARAMS;
+    }
+
     private static String plainUrl(Path db) {
         return "jdbc:sqlite:" + db.toAbsolutePath().toString().replace('\\', '/');
     }

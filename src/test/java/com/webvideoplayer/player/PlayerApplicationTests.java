@@ -24,8 +24,8 @@ class PlayerApplicationTests {
 	// Never touch the developer's real database or keys from tests.
 	@DynamicPropertySource
 	static void isolatedStorage(DynamicPropertyRegistry registry) {
-		registry.add("cinebox.db.path", () -> DIR.resolve("test.db").toString());
-		registry.add("cinebox.db.key-file", () -> DIR.resolve("db.key").toString());
+		registry.add("cinebox.database.path", () -> DIR.resolve("test.db").toString());
+		registry.add("cinebox.database.key-file", () -> DIR.resolve("db.key").toString());
 		registry.add("cinebox.person-profiles.storage.root", () -> DIR.resolve("profiles").toString());
 		registry.add("cinebox.person-profiles.storage.key-file", () -> DIR.resolve("img.key").toString());
 	}

@@ -29,9 +29,9 @@ class EncryptedDatabaseBootTest {
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
-        r.add("cinebox.db.path", () -> DIR.resolve("test.db").toString());
-        r.add("cinebox.db.key-file", () -> DIR.resolve("db.key").toString());
-        r.add("cinebox.db.encryption", () -> "on");
+        r.add("cinebox.database.path", () -> DIR.resolve("test.db").toString());
+        r.add("cinebox.database.key-file", () -> DIR.resolve("db.key").toString());
+        r.add("cinebox.database.encryption", () -> "on");
         r.add("cinebox.person-profiles.storage.root", () -> DIR.resolve("profiles").toString());
         r.add("cinebox.person-profiles.storage.key-file", () -> DIR.resolve("img.key").toString());
     }
@@ -51,5 +51,11 @@ class EncryptedDatabaseBootTest {
         assertFalse(text.startsWith("SQLite format 3"));
         assertFalse(text.contains("person_profile"));
         assertTrue(Files.exists(DIR.resolve("db.key")));
+
+        // The key must never appear in the JDBC URL, which gets logged.
+        String key = Files.readString(DIR.resolve("db.key")).trim();
+        String url = jdbc.getDataSource().getConnection().getMetaData().getURL();
+        assertFalse(url.contains(key), "key leaked into JDBC URL");
+        assertFalse(url.contains("key="), "key parameter in JDBC URL");
     }
 }
