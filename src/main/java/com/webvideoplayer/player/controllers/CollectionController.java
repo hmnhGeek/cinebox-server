@@ -3,6 +3,7 @@ package com.webvideoplayer.player.controllers;
 
 import com.webvideoplayer.player.dto.CatalogSyncProgress;
 import com.webvideoplayer.player.dto.CreateCollectionRequest;
+import com.webvideoplayer.player.dto.PreviewStatusDTO;
 import com.webvideoplayer.player.dto.VideoMetadata;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.services.impl.CollectionService;
@@ -202,14 +203,70 @@ public class CollectionController {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * Older entry point, kept for compatibility. Use
+     * {@code POST /{collectionId}/previews}.
+     */
     @PostMapping("/previews/generate")
-    public ResponseEntity<Void> generatePreviews(
+    public ResponseEntity<PreviewStatusDTO> generatePreviews(
             @RequestParam String collectionId
     ) {
 
-        collectionService.generatePreviews(collectionId);
+        return ResponseEntity.accepted()
+                .body(collectionService.generatePreviews(collectionId));
+    }
 
-        return ResponseEntity.accepted().build();
+    /** Starts previews for every collection that is missing some. */
+    @PostMapping("/previews/start-all")
+    public ResponseEntity<List<PreviewStatusDTO>> startAllPreviews() {
+
+        return ResponseEntity.accepted()
+                .body(collectionService.startAllPreviews());
+    }
+
+    /** Preview status of every collection, for the Tasks menu. */
+    @GetMapping("/previews")
+    public ResponseEntity<List<PreviewStatusDTO>> getAllPreviewStatuses() {
+
+        return ResponseEntity.ok(collectionService.getAllPreviewStatuses());
+    }
+
+    /**
+     * Preview status: coverage of the collection plus the running or
+     * last finished job.
+     */
+    @GetMapping("/{collectionId}/previews")
+    public ResponseEntity<PreviewStatusDTO> getPreviewStatus(
+            @PathVariable String collectionId
+    ) {
+
+        return ResponseEntity.ok(
+                collectionService.getPreviewStatus(collectionId)
+        );
+    }
+
+    /**
+     * Starts creating the missing previews. Returns the running job if
+     * one is already in progress.
+     */
+    @PostMapping("/{collectionId}/previews")
+    public ResponseEntity<PreviewStatusDTO> startPreviews(
+            @PathVariable String collectionId
+    ) {
+
+        return ResponseEntity.accepted()
+                .body(collectionService.generatePreviews(collectionId));
+    }
+
+    /** Stops the running job. Previews already created are kept. */
+    @PostMapping("/{collectionId}/previews/cancel")
+    public ResponseEntity<PreviewStatusDTO> cancelPreviews(
+            @PathVariable String collectionId
+    ) {
+
+        return ResponseEntity.ok(
+                collectionService.cancelPreviews(collectionId)
+        );
     }
 
     @GetMapping("/{id}")

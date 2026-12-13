@@ -6,7 +6,8 @@ public record ApplicationSettingsDTO(
         PlaybackSettings playback,
         DiscoverySettings discovery,
         LibrarySettings library,
-        HomeSettings home
+        HomeSettings home,
+        PreviewSettings previews
 ) {
 
     public record PlaybackSettings(
@@ -34,6 +35,12 @@ public record ApplicationSettingsDTO(
     ) {
     }
 
+    public record PreviewSettings(
+            boolean autoCreateAfterSync,
+            boolean fasterCreation
+    ) {
+    }
+
     public static ApplicationSettingsDTO from(
             Map<String, Boolean> settings
     ) {
@@ -53,6 +60,10 @@ public record ApplicationSettingsDTO(
                 ),
                 new HomeSettings(
                         settings.get("home.showMediaBar")
+                ),
+                new PreviewSettings(
+                        settings.get("previews.autoCreateAfterSync"),
+                        settings.get("previews.fasterCreation")
                 )
         );
     }
