@@ -4,6 +4,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 1.2.0 - 2026-12-13
+
 ### Added
 - Preview generation API: `GET /api/v1/collections/{id}/previews` (coverage and job status), `POST /api/v1/collections/{id}/previews` (start, or join the running job) and `POST /api/v1/collections/{id}/previews/cancel`. The older `POST /previews/generate` still works and returns the same status.
 - `GET /api/v1/collections/previews` returns the status of every collection, and each status lists the movies still waiting (`queuedIds`) next to the ones being encoded, so the app can show progress on individual movies.
