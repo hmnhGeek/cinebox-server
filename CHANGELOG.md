@@ -4,6 +4,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-13
+
 ### Changed
 - FFmpeg and ffprobe are now located through the optional `CINEBOX_FFMPEG_DIR` setting (system property or environment variable), so a bundled copy can be used. When it is not set, behaviour is unchanged and the tools are found on `PATH`.
 
