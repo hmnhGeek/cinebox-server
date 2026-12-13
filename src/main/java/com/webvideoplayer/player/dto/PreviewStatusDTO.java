@@ -26,6 +26,7 @@ public record PreviewStatusDTO(
         Long finishedAt,
         String message,
         List<RunningItem> running,
+        List<String> queuedIds,
         List<Failure> failures
 ) {
 

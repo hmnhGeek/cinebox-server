@@ -77,6 +77,7 @@ public class PreviewGenerationService {
         final List<PreviewStatusDTO.Failure> failures =
                 Collections.synchronizedList(new ArrayList<>());
         final Set<PreviewCancellation> tokens = ConcurrentHashMap.newKeySet();
+        final Set<String> queued = new java.util.concurrent.ConcurrentSkipListSet<>();
 
         Job(String collectionId, PreviewTargetService.Resolution resolution) {
             this.collectionId = collectionId;
@@ -85,6 +86,10 @@ public class PreviewGenerationService {
             this.unavailable = resolution.unavailable();
             this.toCreate = resolution.toCreate().size();
             this.remaining = new AtomicInteger(toCreate);
+
+            for (PreviewTargetService.Target target : resolution.toCreate()) {
+                queued.add(target.mediaItemId());
+            }
         }
 
         boolean isActive() {
@@ -222,6 +227,22 @@ public class PreviewGenerationService {
         return settled(collectionId, job, coverage);
     }
 
+    /** Status of every collection, for the Tasks menu. */
+    public List<PreviewStatusDTO> statusOfAll() {
+
+        List<PreviewStatusDTO> all = new ArrayList<>();
+
+        for (String id : targets.collectionIds()) {
+            try {
+                all.add(status(id));
+            } catch (RuntimeException e) {
+                log.debug("Preview status skipped for {}: {}", id, e.getMessage());
+            }
+        }
+
+        return all;
+    }
+
     private void runOne(Job job, PreviewTargetService.Target target) {
 
         PreviewCancellation token = new PreviewCancellation();
@@ -235,6 +256,7 @@ public class PreviewGenerationService {
             }
 
             job.running.put(target.mediaItemId(), progress);
+            job.queued.remove(target.mediaItemId());
 
             encoder.encode(target, token, progress.percent::set);
 
@@ -268,6 +290,7 @@ public class PreviewGenerationService {
             );
 
         } finally {
+            job.queued.remove(target.mediaItemId());
             job.running.remove(target.mediaItemId());
             job.tokens.remove(token);
 
@@ -336,6 +359,7 @@ public class PreviewGenerationService {
                 job.finishedAt,
                 job.message,
                 runningItems(job),
+                List.copyOf(job.queued),
                 List.copyOf(job.failures)
         );
     }
@@ -368,6 +392,7 @@ public class PreviewGenerationService {
                 last == null ? null : last.finishedAt,
                 last == null ? null : last.message,
                 List.of(),
+                List.of(),
                 last == null ? List.of() : List.copyOf(last.failures)
         );
     }
@@ -383,6 +408,7 @@ public class PreviewGenerationService {
                 null,
                 null,
                 message,
+                List.of(),
                 List.of(),
                 List.of()
         );

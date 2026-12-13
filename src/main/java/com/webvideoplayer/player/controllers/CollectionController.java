@@ -216,6 +216,13 @@ public class CollectionController {
                 .body(collectionService.generatePreviews(collectionId));
     }
 
+    /** Preview status of every collection, for the Tasks menu. */
+    @GetMapping("/previews")
+    public ResponseEntity<List<PreviewStatusDTO>> getAllPreviewStatuses() {
+
+        return ResponseEntity.ok(collectionService.getAllPreviewStatuses());
+    }
+
     /**
      * Preview status: coverage of the collection plus the running or
      * last finished job.

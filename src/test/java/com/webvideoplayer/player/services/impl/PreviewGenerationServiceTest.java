@@ -59,6 +59,11 @@ class PreviewGenerationServiceTest {
 
         return new PreviewTargetService(null, null, null) {
             @Override
+            public List<String> collectionIds() {
+                return List.of(COLLECTION);
+            }
+
+            @Override
             public Resolution resolve(String collectionId) {
                 int done = Math.min(DONE.get(), toCreate);
                 List<Target> list = new ArrayList<>();
@@ -267,6 +272,43 @@ class PreviewGenerationServiceTest {
 
         release.countDown();
         waitUntil(() -> !service.status(COLLECTION).active());
+    }
+
+    @Test
+    void waitingMoviesAreListedAsQueuedAndRunningOneIsNot() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+
+        PreviewEncoder encoder = (t, c, progress) -> {
+            started.countDown();
+            release.await(5, TimeUnit.SECONDS);
+        };
+        service = new PreviewGenerationService(targets(3, 0, 0), encoder, 1);
+
+        service.start(COLLECTION);
+        assertTrue(started.await(5, TimeUnit.SECONDS));
+        waitUntil(() -> service.status(COLLECTION).running().size() == 1);
+
+        PreviewStatusDTO status = service.status(COLLECTION);
+
+        assertEquals(List.of("id-1"),
+                status.running().stream().map(r -> r.mediaItemId()).toList());
+        assertEquals(List.of("id-2", "id-3"), status.queuedIds());
+
+        release.countDown();
+        waitUntil(() -> !service.status(COLLECTION).active());
+
+        assertTrue(service.status(COLLECTION).queuedIds().isEmpty());
+    }
+
+    @Test
+    void statusOfAllReportsEveryCollection() {
+        service = new PreviewGenerationService(targets(1, 1, 0), (t, c, p) -> { }, 1);
+
+        List<PreviewStatusDTO> all = service.statusOfAll();
+
+        assertEquals(1, all.size());
+        assertEquals(COLLECTION, all.get(0).collectionId());
     }
 
     @Test

@@ -6,6 +6,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ### Added
 - Preview generation API: `GET /api/v1/collections/{id}/previews` (coverage and job status), `POST /api/v1/collections/{id}/previews` (start, or join the running job) and `POST /api/v1/collections/{id}/previews/cancel`. The older `POST /previews/generate` still works and returns the same status.
+- `GET /api/v1/collections/previews` returns the status of every collection, and each status lists the movies still waiting (`queuedIds`) next to the ones being encoded, so the app can show progress on individual movies.
 - Previews can be cancelled at any time; the running ffmpeg process is stopped and nothing partial is left behind.
 - Settings `cinebox.previews.max-concurrent` (1 to 4, default 1), `cinebox.previews.ffmpeg-threads` and `cinebox.previews.timeout-seconds`.
 - Tests for preview file rules, clip planning, ffmpeg output (run on a generated clip) and the job logic.

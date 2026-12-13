@@ -71,6 +71,16 @@ public class PreviewTargetService {
         this.pathResolver = pathResolver;
     }
 
+    public List<String> collectionIds() {
+        List<String> ids = new ArrayList<>();
+
+        for (Collection collection : collectionRepository.findAll()) {
+            ids.add(collection.getId());
+        }
+
+        return ids;
+    }
+
     public Resolution resolve(String collectionId) {
 
         Catalogue catalogue = readCatalogue(collectionId);
