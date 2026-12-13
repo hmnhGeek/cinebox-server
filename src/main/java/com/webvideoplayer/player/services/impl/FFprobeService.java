@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.utils.FfmpegExecutables;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -30,7 +31,7 @@ public class FFprobeService {
 
         List<String> command = new ArrayList<>();
 
-        command.add("ffprobe");
+        command.add(FfmpegExecutables.ffprobe());
         command.add("-v");
         command.add("error");
         command.add("-show_entries");
