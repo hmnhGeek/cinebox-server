@@ -6,6 +6,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ### Added
 - MIT `LICENSE`.
+- The CineBox wordmark at the top of the README.
 - A project `README.md` covering features, requirements, running, configuration and security notes.
 
 ## 1.1.0 - 2026-12-13

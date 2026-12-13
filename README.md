@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/wordmark.png" alt="CineBox" width="320">
+</p>
+
 # CineBox Server
 
 CineBox is a personal, self-hosted movie library with a cinematic interface. This repository is the backend: a Spring Boot service that scans your media folders, keeps a catalogue in an encrypted local database, and serves the library, artwork and video streams to the web interface.
