@@ -7,7 +7,6 @@ import com.webvideoplayer.player.entities.MediaItemPerson;
 import com.webvideoplayer.player.entities.MediaItemTag;
 import com.webvideoplayer.player.entities.MediaMetadata;
 import com.webvideoplayer.player.entities.MediaTechnicalInfo;
-import com.webvideoplayer.player.enums.CollectionSyncStatus;
 import com.webvideoplayer.player.repositories.CollectionRepository;
 import com.webvideoplayer.player.repositories.MediaItemNfoStatusRepository;
 import com.webvideoplayer.player.repositories.MediaItemPersonRepository;
@@ -600,27 +599,16 @@ public class CollectionService {
         );
     }
 
-    public void generatePreviews(String collectionId) {
-
-        Collection collection = getCollectionById(collectionId);
-
-        Path collectionPath = Paths.get(collection.getFolder())
-                .toAbsolutePath()
-                .normalize();
-
-        previewGenerationService.markQueued(collectionId);
-
-        previewGenerationService.generatePreviewsAsync(
-                collectionPath,
-                collectionId
-        );
+    public PreviewStatusDTO generatePreviews(String collectionId) {
+        return previewGenerationService.start(collectionId);
     }
 
-    /*
-     * Get preview generation progress.
-     */
-    public Map<String, Integer> getPreviewProgress() {
-        return previewGenerationService.getPreviewProgress();
+    public PreviewStatusDTO cancelPreviews(String collectionId) {
+        return previewGenerationService.cancel(collectionId);
+    }
+
+    public PreviewStatusDTO getPreviewStatus(String collectionId) {
+        return previewGenerationService.status(collectionId);
     }
 
     /*
@@ -927,12 +915,6 @@ public class CollectionService {
         return dotIndex > 0
                 ? filename.substring(0, dotIndex)
                 : filename;
-    }
-
-    public CollectionSyncStatus getPreviewGenerationStatus(
-            String collectionId
-    ) {
-        return previewGenerationService.getSyncStatus(collectionId);
     }
 
     public CatalogSyncProgress getCatalogSyncProgress(

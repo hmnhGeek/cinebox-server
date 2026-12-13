@@ -20,8 +20,26 @@ public class MediaFilePathResolver {
             throw new IOException("Media file information is incomplete.");
         }
 
+        return resolve(
+                mediaItem.getCollection().getFolder(),
+                mediaItem.getRelativePath()
+        );
+    }
+
+    /**
+     * Resolves a media file from plain values, so callers that have
+     * already read them from the database can resolve files without
+     * keeping a transaction open.
+     */
+    public Path resolve(String collectionFolderValue, String relativePath)
+            throws IOException {
+
+        if (collectionFolderValue == null || relativePath == null) {
+            throw new IOException("Media file information is incomplete.");
+        }
+
         Path collectionFolder = Paths.get(
-                mediaItem.getCollection().getFolder()
+                collectionFolderValue
         ).toAbsolutePath().normalize();
 
         if (!Files.isDirectory(collectionFolder)) {
@@ -31,7 +49,7 @@ public class MediaFilePathResolver {
         Path realCollectionFolder = collectionFolder.toRealPath();
 
         Path videoPath = collectionFolder
-                .resolve(mediaItem.getRelativePath())
+                .resolve(relativePath)
                 .normalize();
 
         if (!videoPath.startsWith(collectionFolder)) {

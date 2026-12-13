@@ -12,20 +12,6 @@ import java.util.concurrent.ThreadPoolExecutor;
 @EnableAsync
 public class AsyncConfig {
 
-    @Bean(name = "previewExecutor")
-    public Executor previewExecutor() {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(1);
-        executor.setMaxPoolSize(2);
-        executor.setQueueCapacity(20);
-        executor.setThreadNamePrefix("preview-");
-        executor.setRejectedExecutionHandler(
-                new ThreadPoolExecutor.AbortPolicy()
-        );
-        executor.initialize();
-        return executor;
-    }
-
     @Bean(name = "catalogSyncExecutor")
     public Executor catalogSyncExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();

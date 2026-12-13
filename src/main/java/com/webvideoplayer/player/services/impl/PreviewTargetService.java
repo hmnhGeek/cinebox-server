@@ -1,0 +1,171 @@
+package com.webvideoplayer.player.services.impl;
+
+import com.webvideoplayer.player.entities.Collection;
+import com.webvideoplayer.player.entities.MediaItem;
+import com.webvideoplayer.player.repositories.CollectionRepository;
+import com.webvideoplayer.player.repositories.MediaItemRepository;
+import com.webvideoplayer.player.utils.MediaFilePathResolver;
+import com.webvideoplayer.player.utils.PreviewFiles;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Works out which movies of a collection need a preview.
+ *
+ * <p>Every path comes from the catalogue and is checked with
+ * {@link MediaFilePathResolver}, so nothing outside the collection is
+ * ever touched. A movie whose video sits directly in the collection
+ * folder (not in a folder of its own) is not supported, because the
+ * preview would be shared by every movie in that folder.</p>
+ */
+@Service
+public class PreviewTargetService {
+
+    public record Target(
+            String mediaItemId,
+            String title,
+            Path videoFile,
+            Path movieFolder
+    ) {
+    }
+
+    public record Resolution(
+            List<Target> toCreate,
+            int totalMovies,
+            int withPreview,
+            int unavailable
+    ) {
+    }
+
+    private record ItemRef(
+            String id,
+            String title,
+            String relativePath
+    ) {
+    }
+
+    private record Catalogue(String collectionFolder, List<ItemRef> items) {
+    }
+
+    private final CollectionRepository collectionRepository;
+    private final MediaItemRepository mediaItemRepository;
+    private final MediaFilePathResolver pathResolver;
+
+    public PreviewTargetService(
+            CollectionRepository collectionRepository,
+            MediaItemRepository mediaItemRepository,
+            MediaFilePathResolver pathResolver
+    ) {
+        this.collectionRepository = collectionRepository;
+        this.mediaItemRepository = mediaItemRepository;
+        this.pathResolver = pathResolver;
+    }
+
+    public Resolution resolve(String collectionId) {
+
+        Catalogue catalogue = readCatalogue(collectionId);
+
+        Path root = Paths.get(catalogue.collectionFolder())
+                .toAbsolutePath()
+                .normalize();
+
+        if (!Files.isDirectory(root)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "The collection folder is not available. "
+                            + "Check that the drive or vault is connected."
+            );
+        }
+
+        Path realRoot;
+
+        try {
+            realRoot = root.toRealPath();
+        } catch (IOException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "The collection folder could not be opened."
+            );
+        }
+
+        Map<Path, Target> byFolder = new LinkedHashMap<>();
+        int unavailable = 0;
+
+        for (ItemRef item : catalogue.items()) {
+
+            Path video;
+
+            try {
+                video = pathResolver.resolve(
+                        catalogue.collectionFolder(),
+                        item.relativePath()
+                );
+            } catch (IOException e) {
+                unavailable++;
+                continue;
+            }
+
+            Path folder = video.getParent();
+
+            if (folder == null || folder.equals(realRoot)) {
+                unavailable++;
+                continue;
+            }
+
+            byFolder.putIfAbsent(
+                    folder,
+                    new Target(item.id(), item.title(), video, folder)
+            );
+        }
+
+        List<Target> toCreate = new ArrayList<>();
+        int withPreview = 0;
+
+        for (Target target : byFolder.values()) {
+            if (PreviewFiles.hasUsablePreview(target.movieFolder())) {
+                withPreview++;
+            } else {
+                toCreate.add(target);
+            }
+        }
+
+        return new Resolution(
+                toCreate,
+                byFolder.size(),
+                withPreview,
+                unavailable
+        );
+    }
+
+    private Catalogue readCatalogue(String collectionId) {
+
+        Collection collection = collectionRepository.findById(collectionId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Collection not found."
+                ));
+
+        List<ItemRef> items = new ArrayList<>();
+
+        for (MediaItem item : mediaItemRepository
+                .findByCollection_IdOrderByTitleAsc(collectionId)) {
+            items.add(new ItemRef(
+                    item.getId(),
+                    item.getTitle(),
+                    item.getRelativePath()
+            ));
+        }
+
+        return new Catalogue(collection.getFolder(), items);
+    }
+}

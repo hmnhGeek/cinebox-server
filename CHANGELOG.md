@@ -5,9 +5,21 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- Preview generation API: `GET /api/v1/collections/{id}/previews` (coverage and job status), `POST /api/v1/collections/{id}/previews` (start, or join the running job) and `POST /api/v1/collections/{id}/previews/cancel`. The older `POST /previews/generate` still works and returns the same status.
+- Previews can be cancelled at any time; the running ffmpeg process is stopped and nothing partial is left behind.
+- Settings `cinebox.previews.max-concurrent` (1 to 4, default 1), `cinebox.previews.ffmpeg-threads` and `cinebox.previews.timeout-seconds`.
+- Tests for preview file rules, clip planning, ffmpeg output (run on a generated clip) and the job logic.
 - MIT `LICENSE`.
 - The CineBox wordmark at the top of the README.
 - A project `README.md` covering features, requirements, running, configuration and security notes.
+
+### Changed
+- Previews are much faster: each clip is sought directly instead of decoding the whole film (a 30-minute 1080p film went from 58 s to 4 s in a local test).
+- A preview is written to `preview.mp4.part` next to the movie and renamed only after it has been checked, so an interrupted run can no longer leave a broken `preview.mp4` that is skipped forever. Empty leftover `preview.mp4` files are treated as missing. Previews still live in each movie's own folder.
+- Progress and failures are reported per collection with plain-language reasons that never include file paths. Movies sitting directly in the collection folder are reported as unavailable instead of sharing one preview.
+
+### Removed
+- The unused in-memory preview progress map and the `previewExecutor` thread pool.
 
 ## 1.1.0 - 2026-12-13
 
