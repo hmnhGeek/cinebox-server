@@ -607,6 +607,10 @@ public class CollectionService {
         return previewGenerationService.cancel(collectionId);
     }
 
+    public List<PreviewStatusDTO> startAllPreviews() {
+        return previewGenerationService.startAll();
+    }
+
     public List<PreviewStatusDTO> getAllPreviewStatuses() {
         return previewGenerationService.statusOfAll();
     }

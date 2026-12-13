@@ -17,6 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class MediaCatalogAsyncService {
 
     private final MediaCatalogSyncService mediaCatalogSyncService;
+    private final PreviewGenerationService previewGenerationService;
 
     private final Map<String, CatalogSyncProgress> progressByCollection =
             new ConcurrentHashMap<>();
@@ -77,6 +78,8 @@ public class MediaCatalogAsyncService {
             );
 
             log.info("Catalog sync completed for collection {}", collectionId);
+
+            previewGenerationService.startAfterSync(collectionId);
 
         } catch (IOException | RuntimeException e) {
             CatalogSyncProgress current =

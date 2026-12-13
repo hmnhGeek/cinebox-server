@@ -216,6 +216,14 @@ public class CollectionController {
                 .body(collectionService.generatePreviews(collectionId));
     }
 
+    /** Starts previews for every collection that is missing some. */
+    @PostMapping("/previews/start-all")
+    public ResponseEntity<List<PreviewStatusDTO>> startAllPreviews() {
+
+        return ResponseEntity.accepted()
+                .body(collectionService.startAllPreviews());
+    }
+
     /** Preview status of every collection, for the Tasks menu. */
     @GetMapping("/previews")
     public ResponseEntity<List<PreviewStatusDTO>> getAllPreviewStatuses() {

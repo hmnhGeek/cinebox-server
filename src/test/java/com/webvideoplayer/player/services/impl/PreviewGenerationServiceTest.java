@@ -82,6 +82,20 @@ class PreviewGenerationServiceTest {
         };
     }
 
+    private static PreviewPreferences prefs(boolean auto, boolean faster) {
+        return new PreviewPreferences() {
+            @Override
+            public boolean autoCreateAfterSync() {
+                return auto;
+            }
+
+            @Override
+            public boolean fasterCreation() {
+                return faster;
+            }
+        };
+    }
+
     private static void waitUntil(BooleanSupplier condition) throws Exception {
         long deadline = System.currentTimeMillis() + 5000;
 
@@ -100,7 +114,7 @@ class PreviewGenerationServiceTest {
             progress.accept(100);
             DONE.incrementAndGet();
         };
-        service = new PreviewGenerationService(targets(3, 2, 1), encoder, 1);
+        service = new PreviewGenerationService(targets(3, 2, 1), encoder, prefs(false, false), 4);
 
         PreviewStatusDTO started = service.start(COLLECTION);
 
@@ -126,7 +140,7 @@ class PreviewGenerationServiceTest {
         PreviewEncoder encoder = (t, c, progress) -> {
             throw new AssertionError("must not encode");
         };
-        service = new PreviewGenerationService(targets(0, 4, 0), encoder, 1);
+        service = new PreviewGenerationService(targets(0, 4, 0), encoder, prefs(false, false), 4);
 
         PreviewStatusDTO status = service.start(COLLECTION);
 
@@ -145,7 +159,7 @@ class PreviewGenerationServiceTest {
                 );
             }
         };
-        service = new PreviewGenerationService(targets(3, 0, 0), encoder, 1);
+        service = new PreviewGenerationService(targets(3, 0, 0), encoder, prefs(false, false), 4);
 
         service.start(COLLECTION);
         waitUntil(() -> !service.status(COLLECTION).active());
@@ -170,7 +184,7 @@ class PreviewGenerationServiceTest {
         PreviewEncoder encoder = (t, c, progress) -> {
             throw new IOException("boom");
         };
-        service = new PreviewGenerationService(targets(2, 0, 0), encoder, 1);
+        service = new PreviewGenerationService(targets(2, 0, 0), encoder, prefs(false, false), 4);
 
         service.start(COLLECTION);
         waitUntil(() -> !service.status(COLLECTION).active());
@@ -183,7 +197,7 @@ class PreviewGenerationServiceTest {
         CountDownLatch release = new CountDownLatch(1);
         PreviewEncoder encoder = (t, c, progress) ->
                 release.await(5, TimeUnit.SECONDS);
-        service = new PreviewGenerationService(targets(2, 0, 0), encoder, 1);
+        service = new PreviewGenerationService(targets(2, 0, 0), encoder, prefs(false, false), 4);
 
         PreviewStatusDTO first = service.start(COLLECTION);
         PreviewStatusDTO second = service.start(COLLECTION);
@@ -214,7 +228,7 @@ class PreviewGenerationServiceTest {
 
             throw new IOException("Cancelled.");
         };
-        service = new PreviewGenerationService(targets(4, 0, 0), encoder, 1);
+        service = new PreviewGenerationService(targets(4, 0, 0), encoder, prefs(false, false), 4);
 
         service.start(COLLECTION);
         assertTrue(started.await(5, TimeUnit.SECONDS));
@@ -233,7 +247,7 @@ class PreviewGenerationServiceTest {
 
     @Test
     void cancelWithoutAJobIsHarmless() {
-        service = new PreviewGenerationService(targets(0, 3, 0), (t, c, p) -> { }, 1);
+        service = new PreviewGenerationService(targets(0, 3, 0), (t, c, p) -> { }, prefs(false, false), 4);
 
         PreviewStatusDTO status = service.cancel(COLLECTION);
 
@@ -243,7 +257,7 @@ class PreviewGenerationServiceTest {
 
     @Test
     void idleStatusReportsCoverageOnly() {
-        service = new PreviewGenerationService(targets(2, 3, 0), (t, c, p) -> { }, 1);
+        service = new PreviewGenerationService(targets(2, 3, 0), (t, c, p) -> { }, prefs(false, false), 4);
 
         PreviewStatusDTO status = service.status(COLLECTION);
 
@@ -255,7 +269,7 @@ class PreviewGenerationServiceTest {
     }
 
     @Test
-    void concurrencyIsClamped() throws Exception {
+    void fasterCreationRunsTwoAtATimeAndNeverMore() throws Exception {
         CountDownLatch bothRunning = new CountDownLatch(2);
         CountDownLatch release = new CountDownLatch(1);
 
@@ -263,11 +277,12 @@ class PreviewGenerationServiceTest {
             bothRunning.countDown();
             release.await(5, TimeUnit.SECONDS);
         };
-        service = new PreviewGenerationService(targets(4, 0, 0), encoder, 99);
+        service = new PreviewGenerationService(
+                targets(4, 0, 0), encoder, prefs(false, true), 99);
 
         PreviewStatusDTO status = service.start(COLLECTION);
 
-        assertEquals(4, status.maxConcurrent());
+        assertEquals(2, status.maxConcurrent());
         assertTrue(bothRunning.await(5, TimeUnit.SECONDS));
 
         release.countDown();
@@ -283,7 +298,7 @@ class PreviewGenerationServiceTest {
             started.countDown();
             release.await(5, TimeUnit.SECONDS);
         };
-        service = new PreviewGenerationService(targets(3, 0, 0), encoder, 1);
+        service = new PreviewGenerationService(targets(3, 0, 0), encoder, prefs(false, false), 4);
 
         service.start(COLLECTION);
         assertTrue(started.await(5, TimeUnit.SECONDS));
@@ -303,7 +318,7 @@ class PreviewGenerationServiceTest {
 
     @Test
     void statusOfAllReportsEveryCollection() {
-        service = new PreviewGenerationService(targets(1, 1, 0), (t, c, p) -> { }, 1);
+        service = new PreviewGenerationService(targets(1, 1, 0), (t, c, p) -> { }, prefs(false, false), 4);
 
         List<PreviewStatusDTO> all = service.statusOfAll();
 
@@ -312,9 +327,34 @@ class PreviewGenerationServiceTest {
     }
 
     @Test
+    void autoCreateAfterSyncOnlyRunsWhenTheUserEnabledIt() throws Exception {
+        PreviewEncoder encoder = (t, c, progress) -> DONE.incrementAndGet();
+
+        service = new PreviewGenerationService(
+                targets(2, 0, 0), encoder, prefs(false, false), 4);
+        service.startAfterSync(COLLECTION);
+        assertEquals("IDLE", service.status(COLLECTION).state());
+        service.shutdown();
+
+        service = new PreviewGenerationService(
+                targets(2, 0, 0), encoder, prefs(true, false), 4);
+        service.startAfterSync(COLLECTION);
+        waitUntil(() -> "COMPLETED".equals(service.status(COLLECTION).state()));
+        assertEquals(2, service.status(COLLECTION).created());
+    }
+
+    @Test
+    void startAllSkipsCollectionsThatAreComplete() {
+        service = new PreviewGenerationService(
+                targets(0, 3, 0), (t, c, p) -> { }, prefs(false, false), 4);
+
+        assertTrue(service.startAll().isEmpty());
+    }
+
+    @Test
     void samePreviewStateObjectIsNotReusedAcrossJobs() throws Exception {
         PreviewEncoder encoder = (t, c, progress) -> progress.accept(100);
-        service = new PreviewGenerationService(targets(1, 0, 0), encoder, 1);
+        service = new PreviewGenerationService(targets(1, 0, 0), encoder, prefs(false, false), 4);
 
         PreviewStatusDTO first = service.start(COLLECTION);
         waitUntil(() -> !service.status(COLLECTION).active());

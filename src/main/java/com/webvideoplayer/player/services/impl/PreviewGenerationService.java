@@ -108,7 +108,9 @@ public class PreviewGenerationService {
 
     private final PreviewTargetService targets;
     private final PreviewEncoder encoder;
-    private final int maxConcurrent;
+    private final PreviewPreferences preferences;
+    private final int concurrencyCeiling;
+    private volatile int maxConcurrent = 1;
     private final ThreadPoolExecutor workers;
 
     private final Object lock = new Object();
@@ -119,17 +121,19 @@ public class PreviewGenerationService {
     public PreviewGenerationService(
             PreviewTargetService targets,
             PreviewEncoder encoder,
-            @Value("${cinebox.previews.max-concurrent:1}") int maxConcurrent
+            PreviewPreferences preferences,
+            @Value("${cinebox.previews.max-concurrent:4}") int concurrencyCeiling
     ) {
         this.targets = targets;
         this.encoder = encoder;
-        this.maxConcurrent = Math.max(1, Math.min(4, maxConcurrent));
+        this.preferences = preferences;
+        this.concurrencyCeiling = Math.max(1, Math.min(4, concurrencyCeiling));
 
         AtomicInteger counter = new AtomicInteger();
 
         this.workers = new ThreadPoolExecutor(
-                this.maxConcurrent,
-                this.maxConcurrent,
+                1,
+                1,
                 0L,
                 TimeUnit.MILLISECONDS,
                 new LinkedBlockingQueue<>(),
@@ -149,6 +153,8 @@ public class PreviewGenerationService {
      * again while a job runs: the running job is returned unchanged.
      */
     public PreviewStatusDTO start(String collectionId) {
+
+        applyConcurrency();
 
         Job running = jobs.get(collectionId);
 
@@ -191,6 +197,48 @@ public class PreviewGenerationService {
         }
 
         return snapshot(job);
+    }
+
+    /**
+     * Called after a collection sync finishes. Starts previews only when the
+     * user turned that option on, and never lets a problem here affect the
+     * sync that just completed.
+     */
+    public void startAfterSync(String collectionId) {
+
+        try {
+            if (preferences.autoCreateAfterSync()) {
+                start(collectionId);
+            }
+        } catch (RuntimeException e) {
+            log.warn(
+                    "Automatic previews not started for {}: {}",
+                    collectionId,
+                    e.getMessage()
+            );
+        }
+    }
+
+    /** Starts previews for every collection that has movies without one. */
+    public List<PreviewStatusDTO> startAll() {
+
+        List<PreviewStatusDTO> started = new ArrayList<>();
+
+        for (String id : targets.collectionIds()) {
+            try {
+                PreviewStatusDTO status = status(id);
+
+                if (!status.active()
+                        && status.missing() > 0
+                        && !State.UNAVAILABLE.name().equals(status.state())) {
+                    started.add(start(id));
+                }
+            } catch (RuntimeException e) {
+                log.warn("Previews not started for {}: {}", id, e.getMessage());
+            }
+        }
+
+        return started;
     }
 
     /** Stops the running job. Previews already created are kept. */
@@ -511,6 +559,30 @@ public class PreviewGenerationService {
     private static String fileName(Path path) {
         Path name = path.getFileName();
         return name == null ? "the video" : name.toString();
+    }
+
+    private void applyConcurrency() {
+
+        int wanted = preferences.fasterCreation()
+                ? Math.min(2, concurrencyCeiling)
+                : 1;
+
+        synchronized (lock) {
+            if (wanted == maxConcurrent) {
+                return;
+            }
+
+            // Order matters: the maximum may never drop below the core size.
+            if (wanted > workers.getMaximumPoolSize()) {
+                workers.setMaximumPoolSize(wanted);
+                workers.setCorePoolSize(wanted);
+            } else {
+                workers.setCorePoolSize(wanted);
+                workers.setMaximumPoolSize(wanted);
+            }
+
+            maxConcurrent = wanted;
+        }
     }
 
     @PreDestroy

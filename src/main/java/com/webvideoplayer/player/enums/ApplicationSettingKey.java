@@ -20,6 +20,16 @@ public enum ApplicationSettingKey {
     HOME_SHOW_MEDIA_BAR(
             "home.showMediaBar",
             true
+    ),
+
+    PREVIEWS_AUTO_CREATE_AFTER_SYNC(
+            "previews.autoCreateAfterSync",
+            false
+    ),
+
+    PREVIEWS_FASTER_CREATION(
+            "previews.fasterCreation",
+            false
     );
 
     private final String key;
