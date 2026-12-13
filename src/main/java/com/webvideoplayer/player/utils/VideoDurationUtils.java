@@ -15,7 +15,7 @@ public final class VideoDurationUtils {
 
         Process process =
                 new ProcessBuilder(
-                        "ffprobe",
+                        FfmpegExecutables.ffprobe(),
                         "-v",
                         "error",
                         "-show_entries",

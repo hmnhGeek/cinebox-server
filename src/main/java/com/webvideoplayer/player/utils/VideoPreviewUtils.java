@@ -78,7 +78,7 @@ public final class VideoPreviewUtils {
 
         List<String> command = new ArrayList<>();
 
-        command.add("ffmpeg");
+        command.add(FfmpegExecutables.ffmpeg());
         command.add("-y");
         command.add("-i");
         command.add(inputVideoPath.toString());
