@@ -23,4 +23,11 @@ public class PersonProfileStorageProperties {
      * Create this file manually in the configured storage root.
      */
     private String markerFileName = ".cinebox-profile-storage";
+
+    /**
+     * Location of the image encryption key file. Must be outside the storage
+     * root. Defaults to ~/.cinebox/profile-images.key. The environment
+     * variable CINEBOX_PROFILE_KEY (Base64, 32 bytes) overrides the file.
+     */
+    private Path keyFile;
 }

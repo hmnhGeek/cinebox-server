@@ -14,8 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.nio.file.Path;
-
 @Service
 @RequiredArgsConstructor
 public class PersonProfileService {
@@ -86,7 +84,7 @@ public class PersonProfileService {
     }
 
     @Transactional(readOnly = true)
-    public Path getImagePath(String personId, String imageType) {
+    public ProfileImageCipher.Decrypted readImage(String personId, String imageType) {
         getPerson(personId);
 
         PersonProfile profile = personProfileRepository.findById(personId)
@@ -108,7 +106,7 @@ public class PersonProfileService {
             );
         }
 
-        return storageService.resolve(storedPath);
+        return storageService.read(storedPath);
     }
 
     private Person getPerson(String personId) {

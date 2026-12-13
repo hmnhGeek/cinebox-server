@@ -3,16 +3,13 @@ package com.webvideoplayer.player.controllers;
 import com.webvideoplayer.player.dto.PersonProfileDTO;
 import com.webvideoplayer.player.dto.UpdatePersonProfileRequest;
 import com.webvideoplayer.player.services.impl.PersonProfileService;
+import com.webvideoplayer.player.services.impl.ProfileImageCipher;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.io.FileSystemResource;
-import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.nio.file.Path;
 
 @RestController
 @RequestMapping("/api/v1/people/{personId}/profile")
@@ -48,37 +45,27 @@ public class PersonProfileController {
     }
 
     @GetMapping("/image")
-    public ResponseEntity<Resource> getProfileImage(
+    public ResponseEntity<byte[]> getProfileImage(
             @PathVariable String personId) {
         return imageResponse(
-                personProfileService.getImagePath(personId, "profile"));
+                personProfileService.readImage(personId, "profile"));
     }
 
     @GetMapping("/hero-image")
-    public ResponseEntity<Resource> getHeroImage(
+    public ResponseEntity<byte[]> getHeroImage(
             @PathVariable String personId) {
         return imageResponse(
-                personProfileService.getImagePath(personId, "hero"));
+                personProfileService.readImage(personId, "hero"));
     }
 
-    private ResponseEntity<Resource> imageResponse(Path path) {
-        String filename = path.getFileName().toString().toLowerCase();
-
-        MediaType mediaType;
-        if (filename.endsWith(".png")) {
-            mediaType = MediaType.IMAGE_PNG;
-        } else if (filename.endsWith(".gif")) {
-            mediaType = MediaType.IMAGE_GIF;
-        } else if (filename.endsWith(".webp")) {
-            mediaType = MediaType.parseMediaType("image/webp");
-        } else {
-            mediaType = MediaType.IMAGE_JPEG;
-        }
+    private ResponseEntity<byte[]> imageResponse(
+            ProfileImageCipher.Decrypted image) {
 
         return ResponseEntity.ok()
-                .contentType(mediaType)
-                .header(HttpHeaders.CACHE_CONTROL, "no-cache")
+                .contentType(MediaType.parseMediaType(image.contentType()))
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
                 .header("X-Content-Type-Options", "nosniff")
-                .body(new FileSystemResource(path));
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline")
+                .body(image.bytes());
     }
 }

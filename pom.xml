@@ -50,7 +50,7 @@
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
 		</dependency>
 		<dependency>
-			<groupId>org.xerial</groupId>
+			<groupId>io.github.willena</groupId>
 			<artifactId>sqlite-jdbc</artifactId>
 			<version>3.53.4.0</version>
 		</dependency>
