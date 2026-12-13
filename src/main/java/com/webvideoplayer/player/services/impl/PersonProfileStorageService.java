@@ -17,8 +17,11 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.UUID;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Service
@@ -31,7 +34,12 @@ public class PersonProfileStorageService {
     private static final Pattern PERSON_ID_PATTERN =
             Pattern.compile("[a-zA-Z0-9-]{1,100}");
 
+    private static final String[] LEGACY_EXTENSIONS = {"jpg", "png", "gif", "webp"};
+    private static final Pattern STORED_NAME =
+            Pattern.compile("(profile|hero)\\.(?:jpg|png|gif|webp|cbx)");
+
     private final PersonProfileStorageProperties properties;
+    private final ProfileImageCipher cipher;
 
     public String store(
             String personId,
@@ -64,45 +72,11 @@ public class PersonProfileStorageService {
 
             String extension = detectImageExtension(bytes);
             Path root = getValidatedRoot();
+            cipher.ensureKey(containsEncryptedFiles(root));
 
-            Path actorDirectory = root.resolve(personId).normalize();
+            Path realActorDirectory = prepareActorDirectory(root, personId);
 
-            if (!actorDirectory.startsWith(root)) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Invalid actor directory");
-            }
-
-            // Never follow a pre-existing symbolic link for an actor folder.
-            if (Files.exists(
-                    actorDirectory,
-                    LinkOption.NOFOLLOW_LINKS)) {
-
-                if (Files.isSymbolicLink(actorDirectory)
-                        || !Files.isDirectory(
-                        actorDirectory,
-                        LinkOption.NOFOLLOW_LINKS)) {
-                    throw new ResponseStatusException(
-                            HttpStatus.SERVICE_UNAVAILABLE,
-                            "Actor profile directory is invalid");
-                }
-            } else {
-                Files.createDirectory(actorDirectory);
-            }
-
-            Path realActorDirectory = actorDirectory.toRealPath();
-
-            if (!realActorDirectory.startsWith(root)
-                    || !realActorDirectory.getParent().equals(root)) {
-                throw new ResponseStatusException(
-                        HttpStatus.SERVICE_UNAVAILABLE,
-                        "Actor profile directory is outside the storage root");
-            }
-
-            String filename = "profile".equals(imageType)
-                    ? "profile." + extension
-                    : "hero." + extension;
-
+            String filename = imageType + "." + ProfileImageCipher.EXTENSION;
             Path destination =
                     realActorDirectory.resolve(filename).normalize();
 
@@ -112,18 +86,19 @@ public class PersonProfileStorageService {
                         "Invalid image destination");
             }
 
-            /*
-             * CREATE + TRUNCATE_EXISTING allows replacing the selected image.
-             * The other image type and all other actors' files are untouched.
-             */
-            Files.write(
-                    destination,
-                    bytes,
-                    StandardOpenOption.CREATE,
-                    StandardOpenOption.TRUNCATE_EXISTING,
-                    StandardOpenOption.WRITE);
+            byte[] sealed = cipher.encrypt(
+                    personId + "/" + imageType,
+                    contentTypeFor(extension),
+                    bytes);
 
-            // Example: actor-uuid-1/profile.jpg
+            writeAtomically(destination, sealed);
+
+            // Plaintext copies from before encryption must not survive.
+            for (String legacy : LEGACY_EXTENSIONS) {
+                shredQuietly(realActorDirectory.resolve(imageType + "." + legacy));
+            }
+
+            // Example: actor-uuid-1/profile.cbx
             return personId + "/" + filename;
 
         } catch (ResponseStatusException ex) {
@@ -135,78 +110,50 @@ public class PersonProfileStorageService {
         }
     }
 
-    public Path resolve(String storedPath) {
+    /**
+     * Returns the decrypted image for a stored path. Legacy plaintext files
+     * are encrypted on first access and the plaintext is removed.
+     */
+    public ProfileImageCipher.Decrypted read(String storedPath) {
         if (storedPath == null || storedPath.isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Profile image not found");
+            throw notFound();
         }
 
         try {
             Path relative = Path.of(storedPath);
 
-            if (relative.isAbsolute()
-                    || relative.getNameCount() != 2) {
-                throw new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Profile image not found");
+            if (relative.isAbsolute() || relative.getNameCount() != 2) {
+                throw notFound();
             }
 
             String personId = relative.getName(0).toString();
             String filename = relative.getName(1).toString();
+            Matcher name = STORED_NAME.matcher(filename);
 
             validatePersonId(personId);
-
-            if (!filename.matches(
-                    "(profile|hero)\\.(jpg|png|gif|webp)")) {
-                throw new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Profile image not found");
+            if (!name.matches()) {
+                throw notFound();
             }
+            String slot = name.group(1);
 
             Path root = getValidatedRoot();
-            Path actorDirectory = root.resolve(personId).normalize();
-
-            if (!actorDirectory.startsWith(root)
-                    || !actorDirectory.getParent().equals(root)
-                    || Files.isSymbolicLink(actorDirectory)
-                    || !Files.isDirectory(
-                    actorDirectory,
-                    LinkOption.NOFOLLOW_LINKS)) {
-                throw new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Profile image not found");
+            Path actorDirectory = findActorDirectory(root, personId);
+            if (actorDirectory == null) {
+                throw notFound();
             }
 
-            Path realActorDirectory = actorDirectory.toRealPath();
+            Path sealed = actorDirectory.resolve(
+                    slot + "." + ProfileImageCipher.EXTENSION);
 
-            if (!realActorDirectory.startsWith(root)
-                    || !realActorDirectory.getParent().equals(root)) {
-                throw new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Profile image not found");
+            if (!isPlainRegularFile(sealed)) {
+                migrateLegacy(root, actorDirectory, personId, slot);
+            }
+            if (!isPlainRegularFile(sealed)) {
+                throw notFound();
             }
 
-            Path image = realActorDirectory.resolve(filename).normalize();
-
-            if (!image.startsWith(realActorDirectory)
-                    || !Files.isRegularFile(image)
-                    || !Files.isReadable(image)
-                    || Files.isSymbolicLink(image)) {
-                throw new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Profile image not found");
-            }
-
-            Path realImage = image.toRealPath();
-
-            if (!realImage.startsWith(realActorDirectory)) {
-                throw new ResponseStatusException(
-                        HttpStatus.NOT_FOUND,
-                        "Profile image not found");
-            }
-
-            return realImage;
+            cipher.ensureKey(true);
+            return cipher.decrypt(personId + "/" + slot, Files.readAllBytes(sealed));
 
         } catch (ResponseStatusException ex) {
             throw ex;
@@ -215,6 +162,218 @@ public class PersonProfileStorageService {
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "Profile image storage is unavailable");
         }
+    }
+
+    /** True when an image (encrypted, or legacy awaiting migration) exists. */
+    public boolean exists(String storedPath) {
+        try {
+            Path relative = Path.of(storedPath);
+            if (relative.isAbsolute() || relative.getNameCount() != 2) {
+                return false;
+            }
+            Matcher name = STORED_NAME.matcher(relative.getName(1).toString());
+            String personId = relative.getName(0).toString();
+            if (!name.matches() || !PERSON_ID_PATTERN.matcher(personId).matches()) {
+                return false;
+            }
+            Path dir = findActorDirectory(getValidatedRoot(), personId);
+            if (dir == null) {
+                return false;
+            }
+            String slot = name.group(1);
+            if (isPlainRegularFile(dir.resolve(slot + "." + ProfileImageCipher.EXTENSION))) {
+                return true;
+            }
+            for (String legacy : LEGACY_EXTENSIONS) {
+                if (isPlainRegularFile(dir.resolve(slot + "." + legacy))) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (RuntimeException | IOException ex) {
+            return false;
+        }
+    }
+
+    /** Encrypts every legacy plaintext image under the root. Idempotent. */
+    public int migrateAllLegacy() {
+        int migrated = 0;
+        try {
+            Path root = getValidatedRoot();
+            try (var actors = Files.newDirectoryStream(root)) {
+                for (Path actor : actors) {
+                    String personId = actor.getFileName().toString();
+                    if (!PERSON_ID_PATTERN.matcher(personId).matches()) {
+                        continue;
+                    }
+                    Path dir = findActorDirectory(root, personId);
+                    if (dir == null) {
+                        continue;
+                    }
+                    for (String slot : new String[]{"profile", "hero"}) {
+                        if (migrateLegacy(root, dir, personId, slot)) {
+                            migrated++;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException | IOException ex) {
+            throw new IllegalStateException(
+                    "Profile image encryption migration did not complete", ex);
+        }
+        return migrated;
+    }
+
+    private boolean migrateLegacy(
+            Path root, Path actorDirectory, String personId, String slot)
+            throws IOException {
+
+        for (String extension : LEGACY_EXTENSIONS) {
+            Path plain = actorDirectory.resolve(slot + "." + extension);
+            if (!isPlainRegularFile(plain)) {
+                continue;
+            }
+            byte[] bytes = Files.readAllBytes(plain);
+            String detected;
+            try {
+                detected = detectImageExtension(bytes);
+            } catch (ResponseStatusException ex) {
+                continue; // leave unrecognised files alone
+            }
+
+            cipher.ensureKey(containsEncryptedFiles(root));
+            String logicalId = personId + "/" + slot;
+            byte[] sealed = cipher.encrypt(logicalId, contentTypeFor(detected), bytes);
+
+            // Only remove the plaintext once the ciphertext verifiably decrypts.
+            Path destination = actorDirectory.resolve(
+                    slot + "." + ProfileImageCipher.EXTENSION);
+            writeAtomically(destination, sealed);
+            byte[] check = cipher.decrypt(logicalId, Files.readAllBytes(destination)).bytes();
+            if (!Arrays.equals(check, bytes)) {
+                Files.deleteIfExists(destination);
+                throw new IOException("Encrypted copy did not verify");
+            }
+
+            for (String old : LEGACY_EXTENSIONS) {
+                shredQuietly(actorDirectory.resolve(slot + "." + old));
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private Path prepareActorDirectory(Path root, String personId)
+            throws IOException {
+
+        Path actorDirectory = root.resolve(personId).normalize();
+
+        if (!actorDirectory.startsWith(root)) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Invalid actor directory");
+        }
+
+        // Never follow a pre-existing symbolic link for an actor folder.
+        if (Files.exists(actorDirectory, LinkOption.NOFOLLOW_LINKS)) {
+            if (Files.isSymbolicLink(actorDirectory)
+                    || !Files.isDirectory(actorDirectory, LinkOption.NOFOLLOW_LINKS)) {
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Actor profile directory is invalid");
+            }
+        } else {
+            Files.createDirectory(actorDirectory);
+        }
+
+        Path real = actorDirectory.toRealPath();
+        if (!real.startsWith(root) || !real.getParent().equals(root)) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Actor profile directory is outside the storage root");
+        }
+        return real;
+    }
+
+    /** The actor's real directory, or null if absent or not a plain folder. */
+    private Path findActorDirectory(Path root, String personId)
+            throws IOException {
+
+        Path actorDirectory = root.resolve(personId).normalize();
+
+        if (!actorDirectory.startsWith(root)
+                || !actorDirectory.getParent().equals(root)
+                || Files.isSymbolicLink(actorDirectory)
+                || !Files.isDirectory(actorDirectory, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        Path real = actorDirectory.toRealPath();
+        return real.startsWith(root) && real.getParent().equals(root) ? real : null;
+    }
+
+    private boolean containsEncryptedFiles(Path root) throws IOException {
+        try (var walk = Files.walk(root, 2)) {
+            return walk.anyMatch(p -> p.getFileName().toString()
+                    .endsWith("." + ProfileImageCipher.EXTENSION));
+        }
+    }
+
+    private static boolean isPlainRegularFile(Path path) {
+        return Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS);
+    }
+
+    private void writeAtomically(Path destination, byte[] bytes)
+            throws IOException {
+        Path temp = destination.resolveSibling(
+                destination.getFileName() + "." + UUID.randomUUID() + ".part");
+        try {
+            Files.write(temp, bytes,
+                    StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            Files.move(temp, destination,
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE);
+        } finally {
+            Files.deleteIfExists(temp);
+        }
+    }
+
+    /** Best-effort overwrite then delete, so plaintext is not left behind. */
+    private void shredQuietly(Path file) {
+        try {
+            if (!isPlainRegularFile(file)) {
+                return;
+            }
+            long size = Files.size(file);
+            try (var channel = java.nio.channels.FileChannel.open(
+                    file, StandardOpenOption.WRITE)) {
+                var zeros = java.nio.ByteBuffer.allocate(8192);
+                for (long done = 0; done < size; ) {
+                    zeros.clear();
+                    done += channel.write(zeros, done);
+                }
+                channel.force(true);
+            }
+            Files.deleteIfExists(file);
+        } catch (IOException ex) {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException ignored) {
+                // Nothing more can be done here.
+            }
+        }
+    }
+
+    private static String contentTypeFor(String extension) {
+        return switch (extension) {
+            case "png" -> "image/png";
+            case "gif" -> "image/gif";
+            case "webp" -> "image/webp";
+            default -> "image/jpeg";
+        };
+    }
+
+    private static ResponseStatusException notFound() {
+        return new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "Profile image not found");
     }
 
     private Path getValidatedRoot() throws IOException {

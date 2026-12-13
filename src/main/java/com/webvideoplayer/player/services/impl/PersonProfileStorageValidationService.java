@@ -21,6 +21,7 @@ public class PersonProfileStorageValidationService {
 
     private final PersonProfileRepository personProfileRepository;
     private final PersonProfileStorageProperties storageProperties;
+    private final PersonProfileStorageService storageService;
 
     /**
      * Validates profile image paths without changing database records.
@@ -159,7 +160,9 @@ public class PersonProfileStorageValidationService {
                 return PathCheckResult.invalidPath();
             }
 
-            if (!Files.exists(resolved)) {
+            // Images are stored encrypted, so existence is checked through
+            // the storage service rather than by file name.
+            if (!storageService.exists(storedRelativePath)) {
                 log.warn(
                         "Person profile image file is missing. Stored path: {}",
                         storedRelativePath
@@ -167,22 +170,9 @@ public class PersonProfileStorageValidationService {
                 return PathCheckResult.missingFile();
             }
 
-            // Resolve symlinks as well, so a path cannot escape the root
-            // by pointing to a file outside the configured storage folder.
-            Path realFile = resolved.toRealPath();
-
-            if (!realFile.startsWith(realRoot)
-                    || !Files.isRegularFile(realFile)) {
-                log.warn(
-                        "Rejected invalid person profile image path: {}",
-                        storedRelativePath
-                );
-                return PathCheckResult.invalidPath();
-            }
-
             return PathCheckResult.validFile();
 
-        } catch (IOException | InvalidPathException exception) {
+        } catch (InvalidPathException exception) {
             log.warn(
                     "Could not validate person profile image path: {}",
                     storedRelativePath
