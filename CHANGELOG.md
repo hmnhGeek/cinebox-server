@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- MIT `LICENSE`.
+- A project `README.md` covering features, requirements, running, configuration and security notes.
+
 ## 1.1.0 - 2026-12-13
 
 ### Changed
