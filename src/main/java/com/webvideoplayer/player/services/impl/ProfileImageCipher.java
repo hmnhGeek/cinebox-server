@@ -1,6 +1,7 @@
 package com.webvideoplayer.player.services.impl;
 
 import com.webvideoplayer.player.config.PersonProfileStorageProperties;
+import com.webvideoplayer.player.utils.OwnerOnlyFiles;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -12,23 +13,14 @@ import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AccessDeniedException;
-import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.AclEntry;
-import java.nio.file.attribute.AclEntryPermission;
-import java.nio.file.attribute.AclEntryType;
-import java.nio.file.attribute.AclFileAttributeView;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.EnumSet;
-import java.util.List;
 
 /**
  * Authenticated encryption (AES-256-GCM) for person profile images.
@@ -160,7 +152,7 @@ public class ProfileImageCipher {
                 StandardCharsets.US_ASCII,
                 StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING,
                 StandardOpenOption.WRITE);
-        restrictToOwner(temp);
+        OwnerOnlyFiles.restrict(temp);
         Files.move(temp, file, StandardCopyOption.ATOMIC_MOVE);
         key = fromBytes(raw);
         Arrays.fill(raw, (byte) 0);
@@ -192,27 +184,5 @@ public class ProfileImageCipher {
 
     private static byte[] aad(String logicalId) {
         return logicalId.getBytes(StandardCharsets.UTF_8);
-    }
-
-    /** Owner-only access, on Windows (ACL) and POSIX file systems. */
-    private static void restrictToOwner(Path file) throws IOException {
-        AclFileAttributeView acl =
-                Files.getFileAttributeView(file, AclFileAttributeView.class);
-        if (acl != null) {
-            AclEntry ownerOnly = AclEntry.newBuilder()
-                    .setType(AclEntryType.ALLOW)
-                    .setPrincipal(acl.getOwner())
-                    .setPermissions(EnumSet.allOf(AclEntryPermission.class))
-                    .build();
-            acl.setAcl(List.of(ownerOnly));
-            return;
-        }
-        try {
-            Files.setPosixFilePermissions(
-                    file, PosixFilePermissions.fromString("rw-------"));
-        } catch (UnsupportedOperationException | AccessDeniedException ex) {
-            throw new FileSystemException(file.toString(), null,
-                    "Could not restrict key file permissions");
-        }
     }
 }

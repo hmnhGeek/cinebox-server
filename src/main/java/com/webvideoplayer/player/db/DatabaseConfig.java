@@ -1,0 +1,71 @@
+package com.webvideoplayer.player.db;
+
+import com.zaxxer.hikari.HikariDataSource;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
+import javax.sql.DataSource;
+import java.io.IOException;
+import java.nio.file.Path;
+
+/**
+ * Builds the application DataSource. The database is encrypted
+ * (SQLCipher, AES-256) unless {@code cinebox.db.encryption=off}, which is
+ * meant only for development.
+ */
+@Slf4j
+@Configuration
+public class DatabaseConfig {
+
+    @Bean(destroyMethod = "close")
+    public DataSource dataSource(
+            @Value("${cinebox.db.path:./data/cinebox.db}") Path configuredPath,
+            @Value("${cinebox.db.key-file:}") String keyFileSetting,
+            @Value("${cinebox.db.encryption:on}") String encryption)
+            throws IOException {
+
+        Path db = configuredPath.toAbsolutePath().normalize();
+        boolean encrypted = !"off".equalsIgnoreCase(encryption.trim());
+        DatabaseEncryption.State state = DatabaseEncryption.detect(db);
+
+        HikariDataSource ds = new HikariDataSource();
+        ds.setDriverClassName("org.sqlite.JDBC");
+        ds.setPoolName("cinebox-db");
+
+        if (!encrypted) {
+            if (state == DatabaseEncryption.State.ENCRYPTED) {
+                throw new IllegalStateException("The database is encrypted but "
+                        + "cinebox.db.encryption is off.");
+            }
+            log.warn("Database encryption is OFF (development mode).");
+            ds.setJdbcUrl("jdbc:sqlite:" + db.toString().replace('\\', '/'));
+            return ds;
+        }
+
+        Path keyFile = keyFileSetting.isBlank()
+                ? DatabaseKeyStore.defaultKeyFile()
+                : Path.of(keyFileSetting).toAbsolutePath().normalize();
+
+        // A new key may only be made when no encrypted database depends on it.
+        String key = DatabaseKeyStore.load(
+                keyFile, state != DatabaseEncryption.State.ENCRYPTED);
+
+        switch (state) {
+            case PLAIN -> {
+                log.warn("Encrypting the existing database (one time). "
+                        + "The original file is kept, renamed, and is not modified.");
+                Path backup = DatabaseEncryption.convertPlainToEncrypted(db, key);
+                log.warn("Database encrypted. UNENCRYPTED original kept at: {} "
+                        + "- delete it once you have confirmed the app works.", backup);
+            }
+            case ENCRYPTED -> DatabaseEncryption.verifyKey(db, key);
+            case MISSING -> { /* created encrypted on first use */ }
+        }
+
+        log.info("Database encryption: ON (key file: {})", keyFile);
+        ds.setJdbcUrl(DatabaseEncryption.encryptedUrl(db, key));
+        return ds;
+    }
+}
