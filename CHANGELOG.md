@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- `BRAND.md` reserving the CineBox name, logo and artwork (they are not covered by the MIT licence), `SECURITY.md` with how to report a vulnerability, and `.github/CODEOWNERS`.
+- A TMDB attribution line in the README.
+
+### Changed
+- The copyright holder is now named as Himanshu Sharma, linked to the GitHub profile, in the brand policy.
+- The MIT `LICENSE` copyright line now names Himanshu Sharma instead of "CineBox contributors".
+
 ## 1.2.0 - 2026-12-13
 
 ### Added
