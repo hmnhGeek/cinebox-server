@@ -65,3 +65,7 @@ Issues and pull requests are welcome. Please keep changes focused and add an ent
 ## Licence
 
 Released under the [MIT License](LICENSE). FFmpeg is not part of this repository; it is a separate program with its own licence.
+
+The CineBox name, logo and artwork are **not** covered by the MIT licence and are reserved. See [BRAND.md](BRAND.md) for what you may and may not do, and [SECURITY.md](SECURITY.md) to report a vulnerability.
+
+This product uses the TMDB API for the optional import but is not endorsed or certified by TMDB.
