@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Service
@@ -23,7 +24,7 @@ public class MediaCatalogAsyncService {
             new ConcurrentHashMap<>();
 
     @Async("catalogSyncExecutor")
-    public void synchronizeCollectionAsync(String collectionId) {
+    public CompletableFuture<Void> synchronizeCollectionAsync(String collectionId) {
         log.info("Putting catalog sync in QUEUE for collection {}", collectionId);
         progressByCollection.put(
                 collectionId,
@@ -101,6 +102,9 @@ public class MediaCatalogAsyncService {
 
             log.error("Catalog sync failed for collection {}", collectionId, e);
         }
+
+        // Lets a caller wait for the run to end; the outcome is in getProgress.
+        return CompletableFuture.completedFuture(null);
     }
 
     public CatalogSyncProgress getProgress(String collectionId) {

@@ -6,6 +6,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ### Added
 - `GET /api/v1/dashboard`: a read-only summary of the library for the dashboard (movie count, total runtime, size on disk, watched count, last sync time, sync status per collection, recently added movies and movies without metadata). Only collections whose folders are currently available are included.
+- `GET` and `POST /api/v1/dashboard/sync-all`: sync every available collection (catalog, then technical information) as a server-side job and report its progress. A collection whose folder contains no movie folders is skipped.
 
 ## 1.2.1 - 2026-12-15
 
