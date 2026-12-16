@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 1.3.1 - 2026-12-16
+
+Fixes collection sync on new installations.
+
 ### Fixed
 - On a new installation, syncing a collection failed with "no such table" until the app was restarted. The encrypted database file is now initialised before the connection pool opens.
 
