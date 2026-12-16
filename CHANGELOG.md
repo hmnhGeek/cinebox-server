@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- `GET /api/v1/dashboard`: a read-only summary of the library for the dashboard (movie count, total runtime, size on disk, watched count, last sync time, sync status per collection, recently added movies and movies without metadata). Only collections whose folders are currently available are included.
+
 ## 1.2.1 - 2026-12-15
 
 No functional changes; documentation and legal files only.
