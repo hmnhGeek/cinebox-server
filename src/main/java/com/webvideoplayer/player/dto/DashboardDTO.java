@@ -1,0 +1,44 @@
+package com.webvideoplayer.player.dto;
+
+import com.webvideoplayer.player.enums.CollectionSyncStatus;
+
+import java.time.Instant;
+import java.util.List;
+
+/**
+ * Everything the dashboard shows about the library. Only collections whose
+ * folders are currently available are included. No file paths are exposed.
+ */
+public record DashboardDTO(
+        long movies,
+        long totalRuntimeSeconds,
+        long totalSizeBytes,
+        long watched,
+        Instant lastScannedAt,
+        List<CollectionSummary> collections,
+        List<MovieSummary> recentlyAdded,
+        long missingMetadata,
+        List<MovieSummary> missingMetadataMovies
+) {
+
+    public record CollectionSummary(
+            String id,
+            String title,
+            CollectionSyncStatus syncStatus,
+            int syncPercent
+    ) {
+    }
+
+    public record MovieSummary(
+            String mediaItemId,
+            String collectionId,
+            String title
+    ) {
+    }
+
+    public static DashboardDTO empty() {
+        return new DashboardDTO(
+                0, 0, 0, 0, null, List.of(), List.of(), 0, List.of()
+        );
+    }
+}
