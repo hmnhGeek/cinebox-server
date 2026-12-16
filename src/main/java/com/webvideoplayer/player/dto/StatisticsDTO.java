@@ -25,7 +25,8 @@ public record StatisticsDTO(
         List<CollectionStats> collections,
         List<Option> available,
         Record longest,
-        Record largest
+        Record largest,
+        List<String> artwork
 ) {
 
     public record Count(String name, long count) {
@@ -40,18 +41,19 @@ public record StatisticsDTO(
             long movies,
             long runtimeSeconds,
             long sizeBytes,
-            long watched
+            long watched,
+            List<String> artwork
     ) {
     }
 
     /** A movie holding a record; value is seconds or bytes. */
-    public record Record(String title, long value) {
+    public record Record(String id, String title, long value) {
     }
 
     public static StatisticsDTO empty(List<Option> available) {
         return new StatisticsDTO(0, 0, 0, 0, 0, 0,
                 List.of(), List.of(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), List.of(),
-                List.of(), available, null, null);
+                List.of(), available, null, null, List.of());
     }
 }

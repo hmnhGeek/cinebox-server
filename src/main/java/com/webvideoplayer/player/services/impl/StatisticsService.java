@@ -12,6 +12,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,10 @@ import java.util.stream.Collectors;
 public class StatisticsService {
 
     private static final Pageable TOP = PageRequest.of(0, 10);
+
+    // More candidates than the report shows, because not every movie has a poster.
+    private static final int COVER_CANDIDATES = 30;
+    private static final int COLLECTION_CANDIDATES = 6;
 
     private final CollectionService collectionService;
     private final StatisticsRepository repository;
@@ -69,7 +74,8 @@ public class StatisticsService {
                             rows.size(),
                             sum(rows, StatisticsService::seconds),
                             sum(rows, StatisticsService::size),
-                            count(rows, StatisticsService::isWatched));
+                            count(rows, StatisticsService::isWatched),
+                            artwork(rows, COLLECTION_CANDIDATES));
                 })
                 .sorted(Comparator.comparingLong(CollectionStats::movies).reversed())
                 .toList();
@@ -92,7 +98,38 @@ public class StatisticsService {
                 collectionStats,
                 options,
                 record(movies, StatisticsService::seconds),
-                record(movies, StatisticsService::size));
+                record(movies, StatisticsService::size),
+                coverArtwork(collectionStats, byCollection));
+    }
+
+    private static List<String> artwork(List<MovieRow> rows, int limit) {
+        return rows.stream()
+                .sorted(Comparator.comparing(MovieRow::title,
+                        Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
+                .limit(limit)
+                .map(MovieRow::id)
+                .toList();
+    }
+
+    /** Takes one movie from each collection in turn, so no collection fills the cover. */
+    private static List<String> coverArtwork(
+            List<CollectionStats> collections,
+            Map<String, List<MovieRow>> byCollection
+    ) {
+        List<List<String>> queues = collections.stream()
+                .map(collection -> artwork(
+                        byCollection.getOrDefault(collection.id(), List.of()), COVER_CANDIDATES))
+                .toList();
+
+        List<String> picked = new ArrayList<>();
+        for (int turn = 0; turn < COVER_CANDIDATES && picked.size() < COVER_CANDIDATES; turn++) {
+            for (List<String> queue : queues) {
+                if (turn < queue.size() && picked.size() < COVER_CANDIDATES) {
+                    picked.add(queue.get(turn));
+                }
+            }
+        }
+        return picked;
     }
 
     private static List<Count> decades(List<Integer> years) {
@@ -123,7 +160,7 @@ public class StatisticsService {
         return rows.stream()
                 .filter(row -> value.applyAsLong(row) > 0)
                 .max(Comparator.comparingLong(value))
-                .map(row -> new StatisticsDTO.Record(row.title(), value.applyAsLong(row)))
+                .map(row -> new StatisticsDTO.Record(row.id(), row.title(), value.applyAsLong(row)))
                 .orElse(null);
     }
 

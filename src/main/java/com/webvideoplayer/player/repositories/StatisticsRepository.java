@@ -15,6 +15,7 @@ public interface StatisticsRepository extends Repository<MediaItem, String> {
 
     /** One movie with the few values the statistics are computed from. */
     record MovieRow(
+            String id,
             String collectionId,
             String title,
             Long catalogSeconds,
@@ -29,7 +30,7 @@ public interface StatisticsRepository extends Repository<MediaItem, String> {
 
     @Query("""
             SELECT new com.webvideoplayer.player.repositories.StatisticsRepository$MovieRow(
-                mi.collection.id, mi.title, mi.durationSeconds, ti.durationSeconds,
+                mi.id, mi.collection.id, mi.title, mi.durationSeconds, ti.durationSeconds,
                 mi.fileSizeBytes, ti.resolutionLabel, ti.videoCodec,
                 pp.completed, pp.positionSeconds)
             FROM MediaItem mi

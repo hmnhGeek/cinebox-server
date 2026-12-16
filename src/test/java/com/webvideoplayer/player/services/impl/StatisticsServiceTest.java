@@ -70,9 +70,9 @@ class StatisticsServiceTest {
                 new Collection("a", "Small", "unused", null),
                 new Collection("b", "Big", "unused", null)));
         when(repository.findMovies(ids)).thenReturn(List.of(
-                new MovieRow("a", "Long", 9000L, 1L, 100L, "1080p", "h264", true, 9000L),
-                new MovieRow("b", "Heavy", null, 3000L, 900L, "4K", "hevc", false, 120L),
-                new MovieRow("b", "Plain", null, null, null, null, null, null, null)));
+                new MovieRow("m1", "a", "Long", 9000L, 1L, 100L, "1080p", "h264", true, 9000L),
+                new MovieRow("m2", "b", "Heavy", null, 3000L, 900L, "4K", "hevc", false, 120L),
+                new MovieRow("m3", "b", "Plain", null, null, null, null, null, null, null)));
         when(repository.findYears(ids)).thenReturn(Arrays.asList(1994, 1999, 2011, null));
 
         StatisticsDTO result = service.getStatistics(null);
@@ -89,5 +89,8 @@ class StatisticsServiceTest {
         assertEquals(2, result.collections().get(0).movies());
         assertEquals("Long", result.longest().title());
         assertEquals("Heavy", result.largest().title());
+        assertEquals("m1", result.longest().id());
+        assertEquals(List.of("m2", "m3"), result.collections().get(0).artwork());
+        assertEquals(List.of("m2", "m1", "m3"), result.artwork());
     }
 }
