@@ -1,6 +1,7 @@
 package com.webvideoplayer.player.dto;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Library statistics, limited to collections whose folders are available and,
@@ -22,6 +23,7 @@ public record StatisticsDTO(
         List<Count> directors,
         List<Count> studios,
         List<Count> tags,
+        Map<String, Long> others,
         List<CollectionStats> collections,
         List<Option> available,
         Record longest,
@@ -54,6 +56,6 @@ public record StatisticsDTO(
         return new StatisticsDTO(0, 0, 0, 0, 0, 0,
                 List.of(), List.of(), List.of(), List.of(),
                 List.of(), List.of(), List.of(), List.of(),
-                List.of(), available, null, null, List.of());
+                Map.of(), List.of(), available, null, null, List.of());
     }
 }

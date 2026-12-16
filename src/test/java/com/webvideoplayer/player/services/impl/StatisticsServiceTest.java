@@ -64,6 +64,37 @@ class StatisticsServiceTest {
     }
 
     @Test
+    void namesBelowTheTopTenAreCountedAsOthers() {
+        when(collections.getAllCollections()).thenReturn(List.of(
+                new Collection("a", "Small", "unused", null)));
+        List<Count> genres = java.util.stream.IntStream.rangeClosed(1, 14)
+                .mapToObj(i -> new Count("Genre " + i, 15 - i))
+                .toList();
+        when(repository.countGenres(eq(List.of("a")), any())).thenReturn(genres);
+
+        StatisticsDTO result = service.getStatistics(null);
+
+        assertEquals(10, result.genres().size());
+        assertEquals(4 + 3 + 2 + 1, result.others().get("genres"));
+        assertEquals(0, result.others().get("tags"));
+    }
+
+    @Test
+    void everyMovieIsAnArtworkCandidate() {
+        when(collections.getAllCollections()).thenReturn(List.of(
+                new Collection("a", "Small", "unused", null)));
+        when(repository.findMovies(List.of("a"))).thenReturn(java.util.stream.IntStream.range(0, 75)
+                .mapToObj(i -> new MovieRow("m" + i, "a", "Film " + i,
+                        null, null, null, null, null, null, null))
+                .toList());
+
+        StatisticsDTO result = service.getStatistics(null);
+
+        assertEquals(75, result.artwork().size());
+        assertEquals(75, result.collections().get(0).artwork().size());
+    }
+
+    @Test
     void aggregatesMoviesOfAvailableCollections() {
         List<String> ids = List.of("a", "b");
         when(collections.getAllCollections()).thenReturn(List.of(

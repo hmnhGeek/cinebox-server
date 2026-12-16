@@ -7,7 +7,6 @@ import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.repositories.StatisticsRepository;
 import com.webvideoplayer.player.repositories.StatisticsRepository.MovieRow;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,11 +27,7 @@ import java.util.stream.Collectors;
 @Transactional(readOnly = true)
 public class StatisticsService {
 
-    private static final Pageable TOP = PageRequest.of(0, 10);
-
-    // More candidates than the report shows, because not every movie has a poster.
-    private static final int COVER_CANDIDATES = 30;
-    private static final int COLLECTION_CANDIDATES = 6;
+    private static final int TOP = 10;
 
     private final CollectionService collectionService;
     private final StatisticsRepository repository;
@@ -75,10 +70,23 @@ public class StatisticsService {
                             sum(rows, StatisticsService::seconds),
                             sum(rows, StatisticsService::size),
                             count(rows, StatisticsService::isWatched),
-                            artwork(rows, COLLECTION_CANDIDATES));
+                            artwork(rows));
                 })
                 .sorted(Comparator.comparingLong(CollectionStats::movies).reversed())
                 .toList();
+
+        // Fetched in full: only the top names are returned, but "Others" counts the rest.
+        Map<String, List<Count>> rankings = Map.of(
+                "genres", repository.countGenres(ids, Pageable.unpaged()),
+                "actors", repository.countPeople(ids, "ACTOR", Pageable.unpaged()),
+                "directors", repository.countPeople(ids, "DIRECTOR", Pageable.unpaged()),
+                "studios", repository.countStudios(ids, Pageable.unpaged()),
+                "tags", repository.countTags(ids, Pageable.unpaged()));
+        Map<String, Long> others = rankings.entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().stream()
+                        .skip(TOP)
+                        .mapToLong(Count::count)
+                        .sum()));
 
         return new StatisticsDTO(
                 movies.size(),
@@ -87,14 +95,15 @@ public class StatisticsService {
                 count(movies, StatisticsService::isWatched),
                 count(movies, StatisticsService::isInProgress),
                 years.size(),
-                repository.countGenres(ids, TOP),
+                top(rankings.get("genres")),
                 decades(years),
                 distribution(movies, MovieRow::resolution),
                 distribution(movies, MovieRow::videoCodec),
-                repository.countPeople(ids, "ACTOR", TOP),
-                repository.countPeople(ids, "DIRECTOR", TOP),
-                repository.countStudios(ids, TOP),
-                repository.countTags(ids, TOP),
+                top(rankings.get("actors")),
+                top(rankings.get("directors")),
+                top(rankings.get("studios")),
+                top(rankings.get("tags")),
+                others,
                 collectionStats,
                 options,
                 record(movies, StatisticsService::seconds),
@@ -102,11 +111,15 @@ public class StatisticsService {
                 coverArtwork(collectionStats, byCollection));
     }
 
-    private static List<String> artwork(List<MovieRow> rows, int limit) {
+    private static List<Count> top(List<Count> ranking) {
+        return ranking.stream().limit(TOP).toList();
+    }
+
+    // Every movie is a candidate: the report stops as soon as it has enough posters.
+    private static List<String> artwork(List<MovieRow> rows) {
         return rows.stream()
                 .sorted(Comparator.comparing(MovieRow::title,
                         Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
-                .limit(limit)
                 .map(MovieRow::id)
                 .toList();
     }
@@ -118,13 +131,14 @@ public class StatisticsService {
     ) {
         List<List<String>> queues = collections.stream()
                 .map(collection -> artwork(
-                        byCollection.getOrDefault(collection.id(), List.of()), COVER_CANDIDATES))
+                        byCollection.getOrDefault(collection.id(), List.of())))
                 .toList();
 
         List<String> picked = new ArrayList<>();
-        for (int turn = 0; turn < COVER_CANDIDATES && picked.size() < COVER_CANDIDATES; turn++) {
+        int longest = queues.stream().mapToInt(List::size).max().orElse(0);
+        for (int turn = 0; turn < longest; turn++) {
             for (List<String> queue : queues) {
-                if (turn < queue.size() && picked.size() < COVER_CANDIDATES) {
+                if (turn < queue.size()) {
                     picked.add(queue.get(turn));
                 }
             }
