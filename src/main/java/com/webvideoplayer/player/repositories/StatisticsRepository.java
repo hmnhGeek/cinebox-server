@@ -68,6 +68,17 @@ public interface StatisticsRepository extends Repository<MediaItem, String> {
 
     @Query("""
             SELECT new com.webvideoplayer.player.dto.StatisticsDTO$Count(
+                t.name, COUNT(DISTINCT mit.mediaItem.id))
+            FROM MediaItemTag mit
+            JOIN mit.tag t
+            WHERE mit.mediaItem.collection.id IN :ids
+            GROUP BY t.id, t.name
+            ORDER BY COUNT(DISTINCT mit.mediaItem.id) DESC, t.name ASC
+            """)
+    List<Count> countTags(@Param("ids") Collection<String> ids, Pageable pageable);
+
+    @Query("""
+            SELECT new com.webvideoplayer.player.dto.StatisticsDTO$Count(
                 p.name, COUNT(DISTINCT mip.mediaItem.id))
             FROM MediaItemPerson mip
             JOIN mip.person p

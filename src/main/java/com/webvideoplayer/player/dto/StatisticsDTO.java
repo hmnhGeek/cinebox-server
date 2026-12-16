@@ -2,7 +2,11 @@ package com.webvideoplayer.player.dto;
 
 import java.util.List;
 
-/** Library statistics, limited to collections whose folders are available. */
+/**
+ * Library statistics, limited to collections whose folders are available and,
+ * when a filter is given, to the selected ones. {@code available} always lists
+ * every collection that can be selected.
+ */
 public record StatisticsDTO(
         long movies,
         long runtimeSeconds,
@@ -17,12 +21,17 @@ public record StatisticsDTO(
         List<Count> actors,
         List<Count> directors,
         List<Count> studios,
+        List<Count> tags,
         List<CollectionStats> collections,
+        List<Option> available,
         Record longest,
         Record largest
 ) {
 
     public record Count(String name, long count) {
+    }
+
+    public record Option(String id, String title) {
     }
 
     public record CollectionStats(
@@ -39,9 +48,10 @@ public record StatisticsDTO(
     public record Record(String title, long value) {
     }
 
-    public static StatisticsDTO empty() {
+    public static StatisticsDTO empty(List<Option> available) {
         return new StatisticsDTO(0, 0, 0, 0, 0, 0,
                 List.of(), List.of(), List.of(), List.of(),
-                List.of(), List.of(), List.of(), List.of(), null, null);
+                List.of(), List.of(), List.of(), List.of(),
+                List.of(), available, null, null);
     }
 }

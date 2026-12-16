@@ -23,8 +23,44 @@ class StatisticsServiceTest {
     void noAvailableCollectionsMeansNoQueries() {
         when(collections.getAllCollections()).thenReturn(List.of());
 
-        assertEquals(StatisticsDTO.empty(), service.getStatistics());
+        assertEquals(StatisticsDTO.empty(List.of()), service.getStatistics(null));
         verifyNoInteractions(repository);
+    }
+
+    @Test
+    void aFilterNarrowsEveryQueryToTheSelectedCollections() {
+        when(collections.getAllCollections()).thenReturn(List.of(
+                new Collection("a", "Small", "unused", null),
+                new Collection("b", "Big", "unused", null)));
+
+        StatisticsDTO result = service.getStatistics(List.of("b", "unavailable"));
+
+        List<String> ids = List.of("b");
+        verify(repository).findMovies(ids);
+        verify(repository).findYears(ids);
+        verify(repository).countTags(eq(ids), any());
+        assertEquals(1, result.collections().size());
+        assertEquals(2, result.available().size());
+    }
+
+    @Test
+    void selectingOnlyUnavailableCollectionsRunsNoQueries() {
+        when(collections.getAllCollections()).thenReturn(List.of(
+                new Collection("a", "Small", "unused", null)));
+
+        StatisticsDTO result = service.getStatistics(List.of("unavailable"));
+
+        assertEquals(0, result.movies());
+        assertEquals(1, result.available().size());
+        verifyNoInteractions(repository);
+    }
+
+    private static <T> T eq(T value) {
+        return org.mockito.ArgumentMatchers.eq(value);
+    }
+
+    private static <T> T any() {
+        return org.mockito.ArgumentMatchers.any();
     }
 
     @Test
@@ -39,7 +75,7 @@ class StatisticsServiceTest {
                 new MovieRow("b", "Plain", null, null, null, null, null, null, null)));
         when(repository.findYears(ids)).thenReturn(Arrays.asList(1994, 1999, 2011, null));
 
-        StatisticsDTO result = service.getStatistics();
+        StatisticsDTO result = service.getStatistics(null);
 
         assertEquals(3, result.movies());
         assertEquals(12000, result.runtimeSeconds());

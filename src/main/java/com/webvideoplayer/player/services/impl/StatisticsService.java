@@ -32,12 +32,25 @@ public class StatisticsService {
     private final CollectionService collectionService;
     private final StatisticsRepository repository;
 
-    public StatisticsDTO getStatistics() {
+    /**
+     * @param selected collection ids to include; null or empty means all.
+     *                 Ids that are unknown or unavailable are ignored.
+     */
+    public StatisticsDTO getStatistics(List<String> selected) {
         // Checked once, so every number describes the same set of collections.
-        List<Collection> collections = collectionService.getAllCollections();
+        List<Collection> available = collectionService.getAllCollections();
+        List<StatisticsDTO.Option> options = available.stream()
+                .map(collection -> new StatisticsDTO.Option(collection.getId(), collection.getTitle()))
+                .toList();
+
+        List<Collection> collections = selected == null || selected.isEmpty()
+                ? available
+                : available.stream()
+                        .filter(collection -> selected.contains(collection.getId()))
+                        .toList();
 
         if (collections.isEmpty()) {
-            return StatisticsDTO.empty();
+            return StatisticsDTO.empty(options);
         }
 
         List<String> ids = collections.stream().map(Collection::getId).toList();
@@ -75,7 +88,9 @@ public class StatisticsService {
                 repository.countPeople(ids, "ACTOR", TOP),
                 repository.countPeople(ids, "DIRECTOR", TOP),
                 repository.countStudios(ids, TOP),
+                repository.countTags(ids, TOP),
                 collectionStats,
+                options,
                 record(movies, StatisticsService::seconds),
                 record(movies, StatisticsService::size));
     }
