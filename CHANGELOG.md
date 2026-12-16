@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Fixed
+- On a new installation, syncing a collection failed with "no such table" until the app was restarted. The encrypted database file is now initialised before the connection pool opens.
+
 ## 1.3.0 - 2026-12-16
 
 Backend support for the new Dashboard: library summary, Sync all and library statistics.

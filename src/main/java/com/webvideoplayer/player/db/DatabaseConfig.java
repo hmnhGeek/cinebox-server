@@ -61,7 +61,7 @@ public class DatabaseConfig {
                         + "- delete it once you have confirmed the app works.", backup);
             }
             case ENCRYPTED -> DatabaseEncryption.verifyKey(db, key);
-            case MISSING -> { /* created encrypted on first use */ }
+            case MISSING -> DatabaseEncryption.createEmpty(db, key);
         }
 
         log.info("Database encryption: ON (key file: {})", keyFile);

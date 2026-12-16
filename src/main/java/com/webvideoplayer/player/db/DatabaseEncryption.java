@@ -82,6 +82,25 @@ public final class DatabaseEncryption {
     }
 
     /**
+     * Creates a new, empty encrypted database file.
+     *
+     * <p>SQLCipher picks a random salt for a file that does not exist yet, and
+     * stores it with the first write. Connections opened before that write each
+     * hold a salt of their own and never see the tables created afterwards
+     * ("no such table" until the app is restarted). So the first write has to
+     * happen here, before a connection pool is opened on the file.
+     */
+    public static void createEmpty(Path db, String key) throws IOException {
+        try (Connection c = DriverManager.getConnection(encryptedUrl(db, key));
+             Statement s = c.createStatement()) {
+            s.execute("CREATE TABLE cinebox_init(x)");
+            s.execute("DROP TABLE cinebox_init");
+        } catch (SQLException ex) {
+            throw new IOException("Could not create the encrypted database", ex);
+        }
+    }
+
+    /**
      * Converts a plain database to an encrypted one. Returns the path the
      * original plain file was renamed to.
      */
