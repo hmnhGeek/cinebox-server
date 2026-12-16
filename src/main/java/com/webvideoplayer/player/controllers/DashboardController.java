@@ -1,8 +1,10 @@
 package com.webvideoplayer.player.controllers;
 
 import com.webvideoplayer.player.dto.DashboardDTO;
+import com.webvideoplayer.player.dto.StatisticsDTO;
 import com.webvideoplayer.player.dto.SyncAllStatusDTO;
 import com.webvideoplayer.player.services.impl.DashboardService;
+import com.webvideoplayer.player.services.impl.StatisticsService;
 import com.webvideoplayer.player.services.impl.SyncAllService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -19,6 +21,13 @@ public class DashboardController {
 
     private final DashboardService dashboardService;
     private final SyncAllService syncAllService;
+    private final StatisticsService statisticsService;
+
+    /** Read-only statistics about the available library. */
+    @GetMapping("/statistics")
+    public StatisticsDTO getStatistics() {
+        return statisticsService.getStatistics();
+    }
 
     /** Progress of the running or last "sync all" job. */
     @GetMapping("/sync-all")
