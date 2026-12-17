@@ -234,7 +234,7 @@ public class CollectionService {
     // Sort fields that need the joined query. Each maps to fixed JPQL below.
     private static final Set<String> RELATED_SORT_FIELDS = Set.of(
             "year", "releaseDate", "quality", "frameRate",
-            "videoBitrate", "lastWatched", "watched"
+            "lastWatched", "watched"
     );
 
     // Release date as text (ISO dates order correctly); a movie with only a
@@ -281,8 +281,6 @@ public class CollectionService {
                 orders.add(key(direction, "ti.videoBitrate"));
             }
             case "frameRate" -> orders.add(key(direction, "ti.frameRate"));
-            case "videoBitrate" ->
-                    orders.add(key(direction, "ti.videoBitrate"));
             case "lastWatched" ->
                     orders.add(key(direction, "pp.lastPlayedAt"));
             case "watched" -> orders.add(expression(direction, WATCH_RANK));
@@ -317,7 +315,6 @@ public class CollectionService {
             case "releaseDate" -> "releaseDate";
             case "quality" -> "quality";
             case "frameRate" -> "frameRate";
-            case "videoBitrate" -> "videoBitrate";
             case "lastWatched" -> "lastWatched";
             case "watched" -> "watched";
             default -> throw new ResponseStatusException(
@@ -325,7 +322,7 @@ public class CollectionService {
                     "Unsupported sort field. Supported fields are: "
                             + "title, fileSizeBytes, durationSeconds, "
                             + "lastModifiedAt, year, releaseDate, quality, "
-                            + "frameRate, videoBitrate, lastWatched, watched."
+                            + "frameRate, lastWatched, watched."
             );
         };
     }
