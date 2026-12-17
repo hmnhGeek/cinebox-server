@@ -23,6 +23,33 @@ public interface MediaItemRepository
             Pageable pageable
     );
 
+    /*
+     * Sorting by values that live in related tables (release date, technical
+     * information, watch progress). Each of those tables holds at most one
+     * row per movie, so the joins never duplicate a movie. The caller passes
+     * the sort, built only from a fixed list of allowed fields.
+     *
+     * Aliases used by the sort: mi (item), md (metadata),
+     * ti (technical information), pp (playback progress).
+     */
+    @Query(
+            value = """
+                    SELECT mi FROM MediaItem mi
+                    LEFT JOIN MediaMetadata md ON md.mediaItem = mi
+                    LEFT JOIN MediaTechnicalInfo ti ON ti.mediaItem = mi
+                    LEFT JOIN PlaybackProgress pp ON pp.mediaItem = mi
+                    WHERE mi.collection.id = :collectionId
+                    """,
+            countQuery = """
+                    SELECT COUNT(mi) FROM MediaItem mi
+                    WHERE mi.collection.id = :collectionId
+                    """
+    )
+    Page<MediaItem> findPageSortedByRelated(
+            @Param("collectionId") String collectionId,
+            Pageable pageable
+    );
+
     Optional<MediaItem> findByCollection_IdAndRelativePath(
             String collectionId,
             String relativePath
