@@ -262,6 +262,45 @@ class PhotoServiceTest {
     }
 
     @Test
+    void foldersWithoutPhotosAreNotListedAsAlbums() throws Exception {
+        Files.createDirectories(root.resolve("Blank"));
+        Files.createDirectories(root.resolve("OnlyNotes"));
+        Files.writeString(root.resolve("OnlyNotes/readme.txt"), "no photos here");
+        Files.createDirectories(root.resolve("EmptyShell/Inner/Deeper"));
+        Files.createDirectories(root.resolve("Trips/Spain"));
+        Files.copy(root.resolve("Goa/img2.jpg"), root.resolve("Trips/Spain/a.jpg"));
+        Files.createDirectories(root.resolve("Trips/Unused"));
+
+        List<String> names = service.browse("col1", "").albums().stream()
+                .map(PhotoDtos.SubAlbumDTO::name).toList();
+
+        assertFalse(names.contains("Blank"));
+        assertFalse(names.contains("OnlyNotes"));
+        assertFalse(names.contains("EmptyShell"));
+        assertTrue(names.contains("Goa"));
+        assertTrue(names.contains("Trips"), "a folder whose photos are further down still counts");
+
+        PhotoDtos.SubAlbumDTO trips = service.browse("col1", "").albums().stream()
+                .filter(a -> a.name().equals("Trips")).findFirst().orElseThrow();
+        assertEquals(1, trips.subAlbumCount(), "empty sub-folders are not counted either");
+        assertEquals(List.of("Spain"), service.browse("col1", "Trips").albums().stream()
+                .map(PhotoDtos.SubAlbumDTO::name).toList());
+
+        assertEquals(names.size(), service.listCollections().get(0).albumCount(),
+                "the collection card counts only albums that have photos");
+        assertTrue(Files.isDirectory(root.resolve("Blank")), "nothing is deleted");
+    }
+
+    @Test
+    void browsingGivesAFewPhotosToDressThePageHeader() {
+        PhotoDtos.BrowseDTO top = service.browse("col1", "");
+
+        assertFalse(top.covers().isEmpty());
+        assertTrue(top.covers().size() <= 3);
+        assertFalse(service.browse("col1", "Goa").covers().isEmpty());
+    }
+
+    @Test
     void naturalOrderPutsTwoBeforeTen() {
         assertTrue(PhotoService.naturalCompare("img2", "img10") < 0);
         assertTrue(PhotoService.naturalCompare("IMG_001", "img_2") < 0);

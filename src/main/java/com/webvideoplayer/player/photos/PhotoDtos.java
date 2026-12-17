@@ -50,7 +50,8 @@ public final class PhotoDtos {
             String name,
             List<Crumb> breadcrumb,
             int photoCount,
-            List<SubAlbumDTO> albums) {
+            List<SubAlbumDTO> albums,
+            List<CoverDTO> covers) {
     }
 
     public record ImageDTO(

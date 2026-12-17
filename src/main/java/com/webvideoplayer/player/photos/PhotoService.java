@@ -59,6 +59,7 @@ public class PhotoService {
     private static final int MAX_PAGE_SIZE = 200;
     private static final int COVERS = 3;
     private static final int COVER_SEARCH_LIMIT = 60;
+    private static final int MAX_DEPTH = 12;
 
     private static final int MAX_NAME = 80;
     private static final int MIX_ALBUMS = 6;
@@ -116,7 +117,12 @@ public class PhotoService {
         Scan top = scan(root);
         int photos = top.images.size();
         List<List<CoverDTO>> perAlbum = new ArrayList<>();
+        int albums = 0;
         for (Path folder : top.folders) {
+            if (!containsPhotos(folder, 0)) {
+                continue;
+            }
+            albums++;
             photos += scan(folder).images.size();
             if (perAlbum.size() < MIX_ALBUMS) {
                 perAlbum.add(covers(collection.getId(), root, relative(root, folder)));
@@ -126,7 +132,7 @@ public class PhotoService {
             perAlbum.add(covers(collection.getId(), root, ""));
         }
         return new CollectionDTO(collection.getId(), collection.getName(), collection.getFolder(), true,
-                top.folders.size(), photos, mixCovers(perAlbum));
+                albums, photos, mixCovers(perAlbum));
     }
 
     /** One cover from each album in turn, so a collection shows a mix. */
@@ -153,15 +159,36 @@ public class PhotoService {
 
         List<SubAlbumDTO> subs = new ArrayList<>();
         for (Path folder : scan.folders) {
+            // A folder with no photos anywhere inside it is not an album, so it is not listed.
+            if (!containsPhotos(folder, 0)) {
+                continue;
+            }
             Scan child = scan(folder);
             String childRel = relative(root, folder);
+            int nested = 0;
+            for (Path inner : child.folders) {
+                if (containsPhotos(inner, 1)) {
+                    nested++;
+                }
+            }
             subs.add(new SubAlbumDTO(childRel, folder.getFileName().toString(),
-                    child.images.size(), child.folders.size(), modified(folder),
+                    child.images.size(), nested, modified(folder),
                     covers(collection.getId(), root, childRel)));
+        }
+        // A few photos to dress the page header: one from each album in turn, so a
+        // collection shows a mix, with this folder's own photos as one more source.
+        List<List<CoverDTO>> perAlbum = new ArrayList<>();
+        for (SubAlbumDTO sub : subs) {
+            if (perAlbum.size() < MIX_ALBUMS) {
+                perAlbum.add(sub.covers());
+            }
+        }
+        if (!scan.images.isEmpty()) {
+            perAlbum.add(covers(collection.getId(), root, rel));
         }
         return new BrowseDTO(collection.getId(), collection.getName(), rel,
                 rel.isEmpty() ? collection.getName() : dir.getFileName().toString(),
-                breadcrumb(rel), scan.images.size(), subs);
+                breadcrumb(rel), scan.images.size(), subs, mixCovers(perAlbum));
     }
 
     public ImagePageDTO listImages(String collectionId, String path, int page, int size) {
@@ -236,6 +263,28 @@ public class PhotoService {
     }
 
     /** First few photos of a folder, or of the first sub-folders that have some. */
+    /** True when the folder, or any folder inside it, holds at least one photo. */
+    private boolean containsPhotos(Path dir, int depth) {
+        if (depth > MAX_DEPTH) {
+            return false;
+        }
+        Scan scan;
+        try {
+            scan = scan(dir);
+        } catch (ResponseStatusException ex) {
+            return false; // a folder that cannot be read has no photos to show
+        }
+        if (!scan.images.isEmpty()) {
+            return true;
+        }
+        for (Path folder : scan.folders) {
+            if (containsPhotos(folder, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private List<CoverDTO> covers(String collectionId, Path root, String rel) {
         Path start = rel.isEmpty() ? root : root.resolve(rel.replace('/', java.io.File.separatorChar));
         List<CoverDTO> out = new ArrayList<>();
