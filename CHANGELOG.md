@@ -4,6 +4,12 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- Optional interactive API documentation (OpenAPI, Swagger UI). It is off by default; set `CINEBOX_API_DOCS=true` to serve it at `/swagger-ui.html`, with the raw document at `/v3/api-docs`. Only `/api` endpoints are listed, and the collection videos endpoint documents its pagination and sort options.
+
+### Changed
+- README: how to install the finished app, how the server and web interface fit together, the API documentation, the project layout and how to run tests.
+
 ## 1.4.0 - 2026-12-17
 
 Adds more ways to sort the movies of a collection.

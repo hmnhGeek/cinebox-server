@@ -1,6 +1,9 @@
 
 package com.webvideoplayer.player.controllers;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.webvideoplayer.player.dto.CatalogSyncProgress;
 import com.webvideoplayer.player.dto.CreateCollectionRequest;
 import com.webvideoplayer.player.dto.PreviewStatusDTO;
@@ -71,11 +74,20 @@ public class CollectionController {
      * Supports database-level pagination and sorting.
      */
     @GetMapping("/{id}/videos")
+    @Operation(summary = "List the videos of a collection",
+            description = "Returns one page of the collection's videos. Movies with no value for the "
+                    + "chosen sort field are listed last in either direction, and ties fall back to the "
+                    + "title. Quality orders by video height, then video bitrate.")
     public ResponseEntity<Page<VideoMetadata>> getVideos(
-            @PathVariable String id,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "24") int size,
+            @Parameter(description = "Collection id (a UUID)") @PathVariable String id,
+            @Parameter(description = "Zero-based page number") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "Page size, 1 to 100") @RequestParam(defaultValue = "24") int size,
+            @Parameter(description = "Field to sort by",
+                    schema = @Schema(allowableValues = {"title", "fileSizeBytes", "durationSeconds",
+                            "lastModifiedAt", "year", "releaseDate", "quality", "frameRate",
+                            "lastWatched", "watched"}))
             @RequestParam(defaultValue = "title") String sortBy,
+            @Parameter(description = "Sort direction", schema = @Schema(allowableValues = {"asc", "desc"}))
             @RequestParam(defaultValue = "asc") String direction
     ) {
 
