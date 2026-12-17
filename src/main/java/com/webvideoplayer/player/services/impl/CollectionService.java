@@ -23,6 +23,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.JpaSort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +39,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -192,21 +194,17 @@ public class CollectionService {
             );
         }
 
-        boolean ascending = sortDirection == Sort.Direction.ASC;
+        // These fields live in related tables (metadata, technical
+        // information, watch progress) and use one joined query.
+        if (RELATED_SORT_FIELDS.contains(sortProperty)) {
 
-        // Year and quality come from related tables and have their own
-        // queries, which fix the order themselves (missing values last).
-        if ("year".equals(sortProperty) || "quality".equals(sortProperty)) {
+            Sort relatedSort = relatedSort(sortProperty, sortDirection);
 
-            PageRequest unsorted = PageRequest.of(page, size);
-
-            Page<MediaItem> related = "year".equals(sortProperty)
-                    ? (ascending
-                    ? mediaItemRepository.findPageByYearAsc(id, unsorted)
-                    : mediaItemRepository.findPageByYearDesc(id, unsorted))
-                    : (ascending
-                    ? mediaItemRepository.findPageByQualityAsc(id, unsorted)
-                    : mediaItemRepository.findPageByQualityDesc(id, unsorted));
+            Page<MediaItem> related = mediaItemRepository
+                    .findPageSortedByRelated(
+                            id,
+                            PageRequest.of(page, size, relatedSort)
+                    );
 
             return mapToVideoMetadata(related);
         }
@@ -233,6 +231,73 @@ public class CollectionService {
         return mapToVideoMetadata(items);
     }
 
+    // Sort fields that need the joined query. Each maps to fixed JPQL below.
+    private static final Set<String> RELATED_SORT_FIELDS = Set.of(
+            "year", "releaseDate", "quality", "frameRate",
+            "videoBitrate", "lastWatched", "watched"
+    );
+
+    // Release date as text (ISO dates order correctly); a movie with only a
+    // year still gets a usable value.
+    private static final String RELEASE_KEY =
+            "COALESCE(md.premiered, md.releaseDate, CAST(md.year AS string))";
+
+    // 0 = not watched, 1 = in progress, 2 = finished.
+    private static final String WATCH_RANK =
+            "COALESCE(CASE WHEN pp.id IS NULL THEN 0 "
+                    + "WHEN pp.completed = true THEN 2 "
+                    + "WHEN pp.positionSeconds = 0 THEN 0 "
+                    + "ELSE 1 END, 0)";
+
+    // One order for an expression from the fixed list above. "Unsafe" only
+    // means it is not checked against entity properties.
+    private static Sort.Order expression(
+            Sort.Direction direction,
+            String expression
+    ) {
+        return JpaSort.unsafe(direction, expression).iterator().next();
+    }
+
+    // The same, with missing values placed last.
+    private static Sort.Order key(Sort.Direction direction, String expression) {
+        return expression(direction, expression).nullsLast();
+    }
+
+    /*
+     * Builds the order for a related-table field. Movies with no value are
+     * always placed last, in either direction. Title and id break ties so
+     * pages stay stable. Only the fixed expressions above are ever used, so
+     * no client-supplied text reaches the query.
+     */
+    private Sort relatedSort(String field, Sort.Direction direction) {
+
+        List<Sort.Order> orders = new ArrayList<>();
+
+        switch (field) {
+            case "year" -> orders.add(key(direction, "md.year"));
+            case "releaseDate" -> orders.add(key(direction, RELEASE_KEY));
+            case "quality" -> {
+                orders.add(key(direction, "ti.height"));
+                orders.add(key(direction, "ti.videoBitrate"));
+            }
+            case "frameRate" -> orders.add(key(direction, "ti.frameRate"));
+            case "videoBitrate" ->
+                    orders.add(key(direction, "ti.videoBitrate"));
+            case "lastWatched" ->
+                    orders.add(key(direction, "pp.lastPlayedAt"));
+            case "watched" -> orders.add(expression(direction, WATCH_RANK));
+            default -> throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Unsupported sort field."
+            );
+        }
+
+        orders.add(Sort.Order.asc("mi.title"));
+        orders.add(Sort.Order.asc("mi.id"));
+
+        return Sort.by(orders);
+    }
+
     /*
      * Only explicitly supported entity properties can be used for sorting.
      * This prevents clients from passing arbitrary property names.
@@ -249,12 +314,18 @@ public class CollectionService {
             case "durationSeconds" -> "durationSeconds";
             case "lastModifiedAt" -> "lastModifiedAt";
             case "year" -> "year";
+            case "releaseDate" -> "releaseDate";
             case "quality" -> "quality";
+            case "frameRate" -> "frameRate";
+            case "videoBitrate" -> "videoBitrate";
+            case "lastWatched" -> "lastWatched";
+            case "watched" -> "watched";
             default -> throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Unsupported sort field. Supported fields are: "
                             + "title, fileSizeBytes, durationSeconds, "
-                            + "lastModifiedAt, year, quality."
+                            + "lastModifiedAt, year, releaseDate, quality, "
+                            + "frameRate, videoBitrate, lastWatched, watched."
             );
         };
     }

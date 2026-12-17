@@ -24,83 +24,28 @@ public interface MediaItemRepository
     );
 
     /*
-     * Year and quality sorting need values from related tables, so each
-     * order has its own fixed query. Items without a value are always placed
-     * last, whichever direction is chosen, and ties fall back to title and id
-     * so pages stay stable.
+     * Sorting by values that live in related tables (release date, technical
+     * information, watch progress). Each of those tables holds at most one
+     * row per movie, so the joins never duplicate a movie. The caller passes
+     * the sort, built only from a fixed list of allowed fields.
+     *
+     * Aliases used by the sort: mi (item), md (metadata),
+     * ti (technical information), pp (playback progress).
      */
     @Query(
             value = """
                     SELECT mi FROM MediaItem mi
                     LEFT JOIN MediaMetadata md ON md.mediaItem = mi
-                    WHERE mi.collection.id = :collectionId
-                    ORDER BY CASE WHEN md.year IS NULL THEN 1 ELSE 0 END,
-                             md.year ASC, mi.title ASC, mi.id ASC
-                    """,
-            countQuery = """
-                    SELECT COUNT(mi) FROM MediaItem mi
-                    WHERE mi.collection.id = :collectionId
-                    """
-    )
-    Page<MediaItem> findPageByYearAsc(
-            @Param("collectionId") String collectionId,
-            Pageable pageable
-    );
-
-    @Query(
-            value = """
-                    SELECT mi FROM MediaItem mi
-                    LEFT JOIN MediaMetadata md ON md.mediaItem = mi
-                    WHERE mi.collection.id = :collectionId
-                    ORDER BY CASE WHEN md.year IS NULL THEN 1 ELSE 0 END,
-                             md.year DESC, mi.title ASC, mi.id ASC
-                    """,
-            countQuery = """
-                    SELECT COUNT(mi) FROM MediaItem mi
-                    WHERE mi.collection.id = :collectionId
-                    """
-    )
-    Page<MediaItem> findPageByYearDesc(
-            @Param("collectionId") String collectionId,
-            Pageable pageable
-    );
-
-    @Query(
-            value = """
-                    SELECT mi FROM MediaItem mi
                     LEFT JOIN MediaTechnicalInfo ti ON ti.mediaItem = mi
+                    LEFT JOIN PlaybackProgress pp ON pp.mediaItem = mi
                     WHERE mi.collection.id = :collectionId
-                    ORDER BY CASE WHEN ti.height IS NULL THEN 1 ELSE 0 END,
-                             ti.height ASC,
-                             CASE WHEN ti.videoBitrate IS NULL THEN 1 ELSE 0 END,
-                             ti.videoBitrate ASC, mi.title ASC, mi.id ASC
                     """,
             countQuery = """
                     SELECT COUNT(mi) FROM MediaItem mi
                     WHERE mi.collection.id = :collectionId
                     """
     )
-    Page<MediaItem> findPageByQualityAsc(
-            @Param("collectionId") String collectionId,
-            Pageable pageable
-    );
-
-    @Query(
-            value = """
-                    SELECT mi FROM MediaItem mi
-                    LEFT JOIN MediaTechnicalInfo ti ON ti.mediaItem = mi
-                    WHERE mi.collection.id = :collectionId
-                    ORDER BY CASE WHEN ti.height IS NULL THEN 1 ELSE 0 END,
-                             ti.height DESC,
-                             CASE WHEN ti.videoBitrate IS NULL THEN 1 ELSE 0 END,
-                             ti.videoBitrate DESC, mi.title ASC, mi.id ASC
-                    """,
-            countQuery = """
-                    SELECT COUNT(mi) FROM MediaItem mi
-                    WHERE mi.collection.id = :collectionId
-                    """
-    )
-    Page<MediaItem> findPageByQualityDesc(
+    Page<MediaItem> findPageSortedByRelated(
             @Param("collectionId") String collectionId,
             Pageable pageable
     );
