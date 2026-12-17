@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 1.4.0 - 2026-12-17
+
+Adds more ways to sort the movies of a collection.
+
 ### Added
 - `GET /api/v1/collections/{id}/videos` can now also be sorted by `year`, `releaseDate`, `quality`, `frameRate`, `lastWatched` and `watched`. Quality orders by video height, then video bitrate, then title. Release date uses the premiere or release date, falling back to the year. `lastWatched` orders by when a movie was last played, and `watched` puts unwatched movies before in-progress ones before finished ones (or the reverse). Movies with no value for the chosen field are always listed last, whichever direction is chosen. The sortable fields stay a fixed list, so no client-supplied text reaches a query.
 
