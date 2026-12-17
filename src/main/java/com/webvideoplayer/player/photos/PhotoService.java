@@ -109,7 +109,8 @@ public class PhotoService {
 
     private CollectionDTO summary(PhotoCollection collection) {
         if (collection.getFolder() == null || !Files.isDirectory(Paths.get(collection.getFolder()))) {
-            return new CollectionDTO(collection.getId(), collection.getName(), false, 0, 0, List.of());
+            return new CollectionDTO(collection.getId(), collection.getName(), collection.getFolder(),
+                    false, 0, 0, List.of());
         }
         Path root = Paths.get(collection.getFolder());
         Scan top = scan(root);
@@ -124,7 +125,7 @@ public class PhotoService {
         if (!top.images.isEmpty()) {
             perAlbum.add(covers(collection.getId(), root, ""));
         }
-        return new CollectionDTO(collection.getId(), collection.getName(), true,
+        return new CollectionDTO(collection.getId(), collection.getName(), collection.getFolder(), true,
                 top.folders.size(), photos, mixCovers(perAlbum));
     }
 

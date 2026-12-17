@@ -22,6 +22,7 @@ public final class PhotoDtos {
     public record CollectionDTO(
             String id,
             String name,
+            String folder,
             boolean available,
             int albumCount,
             int photoCount,

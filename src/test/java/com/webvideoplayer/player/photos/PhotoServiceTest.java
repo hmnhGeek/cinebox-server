@@ -189,6 +189,7 @@ class PhotoServiceTest {
         write(root.resolve("Mumbai/m1.jpg"), 100, 100, 1);
         assertEquals(3, service.browse("col1", "").albums().size());
         assertEquals(3, service.listCollections().get(0).albumCount());
+        assertEquals(collection.getFolder(), service.listCollections().get(0).folder());
     }
 
     @Test
