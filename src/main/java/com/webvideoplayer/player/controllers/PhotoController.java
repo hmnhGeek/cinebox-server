@@ -6,6 +6,16 @@ import com.webvideoplayer.player.photos.PhotoDtos.CreateCollectionRequest;
 import com.webvideoplayer.player.photos.PhotoDtos.ImagePageDTO;
 import com.webvideoplayer.player.photos.PhotoDtos.NameRequest;
 import com.webvideoplayer.player.photos.PhotoService;
+import com.webvideoplayer.player.photos.PhotoDtos.PhotoSearchDTO;
+import com.webvideoplayer.player.photos.PhotoDtos.PhotoSettingsDTO;
+import com.webvideoplayer.player.photos.PhotoDtos.PhotoStatsDTO;
+import com.webvideoplayer.player.photos.PhotoDtos.ThumbnailJobDTO;
+import com.webvideoplayer.player.photos.PhotoSearchService;
+import com.webvideoplayer.player.photos.PhotoSettingsService;
+import com.webvideoplayer.player.photos.PhotoStatisticsService;
+import com.webvideoplayer.player.photos.PhotoThumbnailService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
@@ -40,27 +50,44 @@ import java.util.Map;
 public class PhotoController {
 
     private final PhotoService photoService;
+    private final PhotoStatisticsService statisticsService;
+    private final PhotoThumbnailService thumbnailService;
+    private final PhotoSearchService searchService;
+    private final PhotoSettingsService settingsService;
 
     // ---- collections ----
 
     @GetMapping("/collections")
+    @Operation(summary = "List the photo collections",
+            description = "Returns every photo collection whose folder can be reached, with its album and "
+                    + "photo counts and up to three cover photos. A collection whose folder is missing "
+                    + "(for example an unplugged drive) is left out until the folder is back.")
     public List<CollectionDTO> collections() {
         return photoService.listCollections();
     }
 
     @PostMapping("/collections")
     @ResponseStatus(HttpStatus.CREATED)
+    @Operation(summary = "Create a photo collection",
+            description = "A collection is one folder on the computer; every folder inside it becomes an "
+                    + "album automatically. The name is optional (the folder name is used) and may be up "
+                    + "to 80 characters. Returns 400 for a folder that does not exist and 409 when that "
+                    + "folder is already a collection. The photos are never changed.")
     public CollectionDTO createCollection(@RequestBody CreateCollectionRequest request) {
         return photoService.createCollection(request.name(), request.folder());
     }
 
     @PutMapping("/collections/{id}")
+    @Operation(summary = "Rename a photo collection",
+            description = "Changes only the display name. The folder and the photos are untouched.")
     public CollectionDTO renameCollection(@PathVariable String id, @RequestBody NameRequest request) {
         return photoService.renameCollection(id, request.name());
     }
 
     @DeleteMapping("/collections/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "Remove a photo collection",
+            description = "Removes the collection from CineBox only. The folder and the photos stay on disk.")
     public void deleteCollection(@PathVariable String id) {
         photoService.deleteCollection(id);
     }
@@ -69,11 +96,21 @@ public class PhotoController {
 
     /** The sub-folders and photo count of one folder inside a collection. */
     @GetMapping("/collections/{id}/browse")
-    public BrowseDTO browse(@PathVariable String id, @RequestParam(defaultValue = "") String path) {
+    @Operation(summary = "Browse a folder of a collection",
+            description = "Returns the albums (sub-folders that hold photos) of one folder, the number of "
+                    + "photos in the folder itself, a breadcrumb, and a few cover photos for the page "
+                    + "banner. Folders with no photos anywhere inside them are not listed.")
+    public BrowseDTO browse(
+            @Parameter(description = "Collection id (a UUID)") @PathVariable String id,
+            @Parameter(description = "Folder inside the collection, relative to its root; empty for the root")
+            @RequestParam(defaultValue = "") String path) {
         return photoService.browse(id, path);
     }
 
     @GetMapping("/collections/{id}/images")
+    @Operation(summary = "List the photos of a folder",
+            description = "Returns one page of the photos directly inside a folder, in natural name "
+                    + "order (img2 before img10), with their sizes. Page size is 1 to 200.")
     public ImagePageDTO images(
             @PathVariable String id,
             @RequestParam(defaultValue = "") String path,
@@ -84,6 +121,11 @@ public class PhotoController {
 
     /** One photo: the original, or a thumbnail when {@code size} is 320, 640 or 1600. */
     @GetMapping("/collections/{id}/image")
+    @Operation(summary = "Get one photo",
+            description = "Returns the original, or a JPEG thumbnail when size is 320, 640 or 1600 "
+                    + "(cached in a hidden .cinebox-thumbs folder beside the photos). Photos are "
+                    + "re-checked on every request, so a replaced photo shows at once. Paths outside "
+                    + "the collection, hidden entries and links are refused.")
     public ResponseEntity<?> image(
             @PathVariable String id,
             @RequestParam(defaultValue = "") String path,
@@ -100,6 +142,80 @@ public class PhotoController {
             return response.contentLength(served.bytes().length).body(new ByteArrayResource(served.bytes()));
         }
         return response.body(new FileSystemResource(served.file()));
+    }
+
+    // ---- statistics ----
+
+    @GetMapping("/statistics")
+    @Operation(summary = "Photo statistics",
+            description = "Collections, albums, photos and size on disk over every reachable photo "
+                    + "collection, with a per-collection table and the biggest albums. Counting walks the "
+                    + "folders, so the answer is reused for a minute.")
+    public PhotoStatsDTO statistics() {
+        return statisticsService.statistics();
+    }
+
+    // ---- thumbnails task ----
+
+    @GetMapping("/thumbnails")
+    @Operation(summary = "Thumbnail progress of every photo collection",
+            description = "One entry per reachable collection: IDLE, QUEUED, RUNNING, DONE, CANCELLED or "
+                    + "FAILED, with how many photos are done.")
+    public List<ThumbnailJobDTO> thumbnails() {
+        return thumbnailService.statuses();
+    }
+
+    @PostMapping("/collections/{id}/thumbnails")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(summary = "Prepare the thumbnails of a collection",
+            description = "Starts building the grid thumbnails in the background, so big albums open "
+                    + "quickly. It only writes small copies into the hidden cache folder beside the "
+                    + "photos. Returns the running job if one already exists.")
+    public ThumbnailJobDTO startThumbnails(@PathVariable String id) {
+        return thumbnailService.start(id);
+    }
+
+    @DeleteMapping("/collections/{id}/thumbnails")
+    @Operation(summary = "Stop preparing thumbnails",
+            description = "Stops the background job after the current photo. Thumbnails already made are kept.")
+    public ThumbnailJobDTO stopThumbnails(@PathVariable String id) {
+        return thumbnailService.cancel(id);
+    }
+
+    @GetMapping("/collections/{id}/thumbnails")
+    @Operation(summary = "Thumbnail progress of one collection")
+    public ThumbnailJobDTO thumbnailStatus(@PathVariable String id) {
+        return thumbnailService.status(id);
+    }
+
+    // ---- search ----
+
+    @GetMapping("/search")
+    @Operation(summary = "Search photos by name",
+            description = "Finds collections, albums (folder names) and photos (file names) whose name "
+                    + "contains the text, at least two characters. Names only; nothing inside a photo is "
+                    + "read. The walk is capped, and truncated is true when it was cut short.")
+    public PhotoSearchDTO search(
+            @Parameter(description = "Text to look for, at least 2 characters") @RequestParam("q") String query) {
+        return searchService.search(query);
+    }
+
+    // ---- preferences ----
+
+    @GetMapping("/settings")
+    @Operation(summary = "Photo preferences",
+            description = "Slideshow seconds, music and volume, the default photo size, and whether Photos "
+                    + "shows on the home page.")
+    public PhotoSettingsDTO settings() {
+        return settingsService.get();
+    }
+
+    @PutMapping("/settings")
+    @Operation(summary = "Change photo preferences",
+            description = "Send only the fields to change. Seconds are 3, 5 or 8; music is off or one of "
+                    + "the five themes; volume is 0 to 100; size is small, medium or large.")
+    public PhotoSettingsDTO updateSettings(@RequestBody PhotoSettingsDTO request) {
+        return settingsService.update(request);
     }
 
     /** The UI shows these messages, so they are returned in the body (the default error hides them). */

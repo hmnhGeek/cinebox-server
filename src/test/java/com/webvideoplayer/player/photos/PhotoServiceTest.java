@@ -228,6 +228,50 @@ class PhotoServiceTest {
     }
 
     @Test
+    void theCollectionListIsAnsweredFromTheLastCountAndRenamesShowAtOnce() throws IOException {
+        assertEquals(3, service.listCollections().get(0).photoCount(), "counted the first time");
+
+        write(root.resolve("Hills/h2.jpg"), 300, 300, 1);
+        assertEquals(3, service.listCollections().get(0).photoCount(),
+                "a recent count is reused instead of walking the folders again");
+
+        service.forgetCounts();
+        assertEquals(4, service.listCollections().get(0).photoCount(), "a fresh count sees the new photo");
+
+        collection.setName("Renamed");
+        assertEquals("Renamed", service.listCollections().get(0).name(), "a rename shows at once");
+    }
+
+    @Test
+    void aLinkInTheMiddleOfAPathCannotLeadOutOfTheCollection() throws IOException {
+        Path outside = Files.createTempDirectory("outside");
+        Files.createDirectories(outside.resolve("inner"));
+        write(outside.resolve("inner/secret.jpg"), 50, 50, 1);
+        try {
+            Files.createSymbolicLink(root.resolve("Link"), outside);
+        } catch (IOException | UnsupportedOperationException ex) {
+            return; // symlinks need a privilege on Windows; nothing to check then
+        }
+        assertThrows(ResponseStatusException.class, () -> service.browse("col1", "Link/inner"));
+        assertThrows(ResponseStatusException.class,
+                () -> service.listImages("col1", "Link/inner", 0, 60));
+        assertThrows(ResponseStatusException.class,
+                () -> service.image("col1", "Link/inner", PhotoService.encode("secret.jpg"), 0));
+    }
+
+    @Test
+    void anAlbumThatLooksEmptyKeepsItsThumbnailCache() throws Exception {
+        service.image("col1", "Goa/Beach", PhotoService.encode("b1.png"), 320);
+        Path cached = root.resolve("Goa/Beach/.cinebox-thumbs/b1.png.320.jpg");
+        assertTrue(Files.exists(cached));
+
+        Files.delete(root.resolve("Goa/Beach/b1.png"));
+        service.listImages("col1", "Goa/Beach", 0, 60);
+
+        assertTrue(Files.exists(cached), "nothing is cleaned when the album shows no photos at all");
+    }
+
+    @Test
     void thumbnailsOfDeletedPhotosAreCleanedUpAndNothingElseIsTouched() throws Exception {
         service.image("col1", "Goa", PhotoService.encode("img2.jpg"), 320);
         service.image("col1", "Goa", PhotoService.encode("img10.jpg"), 320);

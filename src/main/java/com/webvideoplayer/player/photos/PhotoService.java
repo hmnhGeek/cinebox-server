@@ -30,10 +30,13 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryIteratorException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
@@ -53,6 +56,8 @@ import java.util.stream.Stream;
 public class PhotoService {
 
     static final String THUMB_FOLDER = ".cinebox-thumbs";
+    /** Photos above this many pixels are not decoded for previews (guards memory). */
+    static final long MAX_PIXELS = 300_000_000L;
     static final Set<Integer> THUMB_SIZES = Set.of(320, 640, 1600);
     private static final Set<String> EXTENSIONS =
             Set.of(".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp");
@@ -68,17 +73,124 @@ public class PhotoService {
 
     // ---- collections ----
 
-    public List<CollectionDTO> listCollections() {
-        List<CollectionDTO> out = new ArrayList<>();
-        for (PhotoCollection collection : collections.findAllByOrderByNameAsc()) {
-            CollectionDTO summary = summary(collection);
+    /** A collection together with its real root folder. */
+    record Root(PhotoCollection collection, Path path) {
+    }
 
-            // Like movie collections, one whose folder is not reachable (an unplugged
-            // drive, a renamed folder) is left out until the folder is back.
-            if (summary.available()) {
-                out.add(summary);
+    /** Every collection whose folder can be reached right now. */
+    List<Root> availableRoots() {
+        List<Root> out = new ArrayList<>();
+        for (PhotoCollection collection : collections.findAllByOrderByNameAsc()) {
+            if (collection.getFolder() == null) {
+                continue;
+            }
+            try {
+                out.add(new Root(collection, realRoot(collection)));
+            } catch (ResponseStatusException ex) {
+                // Not reachable (for example an unplugged drive): left out, like in the list.
             }
         }
+        return out;
+    }
+
+    /**
+     * The list is answered from what was last counted, so it appears at once even when the folders
+     * are on a slow drive. Counting walks every folder, so it happens in the background: once when
+     * the app starts, and again whenever an answer is older than {@link #REFRESH_AFTER_MILLIS}. Adding,
+     * renaming and removing a collection are reflected immediately, and a folder going away or
+     * coming back is noticed on every request (one cheap check each).
+     */
+    static final long REFRESH_AFTER_MILLIS = 5_000;
+
+    private record Counted(String name, String folder, long at, CollectionDTO summary) {
+    }
+
+    private final java.util.concurrent.ConcurrentHashMap<String, Counted> counted =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<String> refreshing = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final java.util.concurrent.ExecutorService counter =
+            java.util.concurrent.Executors.newSingleThreadExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "photo-counter");
+                thread.setDaemon(true);
+                return thread;
+            });
+
+    /** Counts every collection once the app is up, so the first visit is already instant. */
+    @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+    void warmUp() {
+        for (PhotoCollection collection : collections.findAllByOrderByNameAsc()) {
+            refreshLater(collection);
+        }
+    }
+
+    @jakarta.annotation.PreDestroy
+    void stopCounting() {
+        counter.shutdownNow();
+    }
+
+    /** Forgets what was counted (used when a fresh count is needed straight away). */
+    void forgetCounts() {
+        counted.clear();
+    }
+
+    private void refreshLater(PhotoCollection collection) {
+        String id = collection.getId();
+        if (!refreshing.add(id)) {
+            return;
+        }
+        try {
+            counter.submit(() -> {
+                try {
+                    store(collection, summary(collection));
+                } catch (RuntimeException ex) {
+                    // Try again on the next request.
+                } finally {
+                    refreshing.remove(id);
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ex) {
+            refreshing.remove(id);
+        }
+    }
+
+    private void store(PhotoCollection collection, CollectionDTO summary) {
+        counted.put(collection.getId(), new Counted(collection.getName(), collection.getFolder(),
+                System.currentTimeMillis(), summary));
+    }
+
+    public List<CollectionDTO> listCollections() {
+        List<CollectionDTO> out = new ArrayList<>();
+        java.util.Set<String> live = new java.util.HashSet<>();
+        long now = System.currentTimeMillis();
+
+        for (PhotoCollection collection : collections.findAllByOrderByNameAsc()) {
+            live.add(collection.getId());
+            Counted known = counted.get(collection.getId());
+            boolean reachable = collection.getFolder() != null
+                    && Files.isDirectory(Paths.get(collection.getFolder()));
+
+            CollectionDTO shown;
+            if (known == null || !java.util.Objects.equals(known.folder, collection.getFolder())
+                    || known.summary.available() != reachable) {
+                // Never counted, moved, or just came back or went away: count now.
+                shown = summary(collection);
+                store(collection, shown);
+            } else {
+                CollectionDTO old = known.summary;
+                shown = java.util.Objects.equals(known.name, collection.getName()) ? old
+                        : new CollectionDTO(old.id(), collection.getName(), old.folder(), old.available(),
+                                old.albumCount(), old.photoCount(), old.covers());
+                if (now - known.at > REFRESH_AFTER_MILLIS) {
+                    refreshLater(collection);
+                }
+            }
+            // Like movie collections, one whose folder is not reachable (an unplugged
+            // drive, a renamed folder) is left out until the folder is back.
+            if (shown.available()) {
+                out.add(shown);
+            }
+        }
+        counted.keySet().retainAll(live);
         return out;
     }
 
@@ -93,7 +205,10 @@ public class PhotoService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That folder is already a collection");
         }
         String label = name == null || name.isBlank() ? folderName(path) : cleanName(name);
-        return summary(collections.save(new PhotoCollection(null, label, stored)));
+        PhotoCollection saved = collections.save(new PhotoCollection(null, label, stored));
+        CollectionDTO created = summary(saved);
+        store(saved, created); // already counted, so the list shows it without counting again
+        return created;
     }
 
     public CollectionDTO renameCollection(String id, String name) {
@@ -108,7 +223,7 @@ public class PhotoService {
         collections.deleteById(id);
     }
 
-    private CollectionDTO summary(PhotoCollection collection) {
+    CollectionDTO summary(PhotoCollection collection) {
         if (collection.getFolder() == null || !Files.isDirectory(Paths.get(collection.getFolder()))) {
             return new CollectionDTO(collection.getId(), collection.getName(), collection.getFolder(),
                     false, 0, 0, List.of());
@@ -119,17 +234,18 @@ public class PhotoService {
         List<List<CoverDTO>> perAlbum = new ArrayList<>();
         int albums = 0;
         for (Path folder : top.folders) {
-            if (!containsPhotos(folder, 0)) {
+            Scan inside = scanOrNull(folder);
+            if (inside == null || !hasPhotos(inside)) {
                 continue;
             }
             albums++;
-            photos += scan(folder).images.size();
+            photos += inside.images.size();
             if (perAlbum.size() < MIX_ALBUMS) {
-                perAlbum.add(covers(collection.getId(), root, relative(root, folder)));
+                perAlbum.add(covers(collection.getId(), root, relative(root, folder), inside));
             }
         }
         if (!top.images.isEmpty()) {
-            perAlbum.add(covers(collection.getId(), root, ""));
+            perAlbum.add(covers(collection.getId(), root, "", top));
         }
         return new CollectionDTO(collection.getId(), collection.getName(), collection.getFolder(), true,
                 albums, photos, mixCovers(perAlbum));
@@ -160,10 +276,10 @@ public class PhotoService {
         List<SubAlbumDTO> subs = new ArrayList<>();
         for (Path folder : scan.folders) {
             // A folder with no photos anywhere inside it is not an album, so it is not listed.
-            if (!containsPhotos(folder, 0)) {
+            Scan child = scanOrNull(folder);
+            if (child == null || !hasPhotos(child)) {
                 continue;
             }
-            Scan child = scan(folder);
             String childRel = relative(root, folder);
             int nested = 0;
             for (Path inner : child.folders) {
@@ -173,7 +289,7 @@ public class PhotoService {
             }
             subs.add(new SubAlbumDTO(childRel, folder.getFileName().toString(),
                     child.images.size(), nested, modified(folder),
-                    covers(collection.getId(), root, childRel)));
+                    covers(collection.getId(), root, childRel, child)));
         }
         // A few photos to dress the page header: one from each album in turn, so a
         // collection shows a mix, with this folder's own photos as one more source.
@@ -198,7 +314,8 @@ public class PhotoService {
         Path root = realRoot(collection(collectionId));
         Path dir = resolveDir(root, path);
         List<Path> images = scan(dir).images;
-        if (page == 0) {
+        if (page == 0 && !images.isEmpty()) {
+            // An album that looks empty may just be unreadable right now: leave its cache alone.
             pruneOrphanThumbnails(dir);
         }
         long total = images.size();
@@ -234,25 +351,35 @@ public class PhotoService {
 
     // ---- scanning ----
 
-    private record Scan(List<Path> folders, List<Path> images) {
+    record Scan(List<Path> folders, List<Path> images) {
     }
 
-    private Scan scan(Path dir) {
+    Scan scan(Path dir) {
         List<Path> folders = new ArrayList<>();
         List<Path> images = new ArrayList<>();
-        try (Stream<Path> stream = Files.list(dir)) {
-            stream.forEach(p -> {
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
+            for (Path p : stream) {
                 String name = p.getFileName().toString();
-                if (name.startsWith(".") || Files.isSymbolicLink(p)) {
-                    return;
+                if (name.startsWith(".")) {
+                    continue;
                 }
-                if (Files.isDirectory(p, LinkOption.NOFOLLOW_LINKS)) {
+                // One look at each entry (not three): on a slow or network drive every call counts.
+                BasicFileAttributes attrs;
+                try {
+                    attrs = Files.readAttributes(p, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                } catch (IOException ex) {
+                    continue;
+                }
+                if (attrs.isSymbolicLink()) {
+                    continue;
+                }
+                if (attrs.isDirectory()) {
                     folders.add(p);
-                } else if (isImage(name) && Files.isRegularFile(p, LinkOption.NOFOLLOW_LINKS)) {
+                } else if (attrs.isRegularFile() && isImage(name)) {
                     images.add(p);
                 }
-            });
-        } catch (IOException ex) {
+            }
+        } catch (IOException | DirectoryIteratorException ex) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Folder cannot be read");
         }
         Comparator<Path> byName = Comparator.comparing(
@@ -264,7 +391,7 @@ public class PhotoService {
 
     /** First few photos of a folder, or of the first sub-folders that have some. */
     /** True when the folder, or any folder inside it, holds at least one photo. */
-    private boolean containsPhotos(Path dir, int depth) {
+    boolean containsPhotos(Path dir, int depth) {
         if (depth > MAX_DEPTH) {
             return false;
         }
@@ -285,23 +412,52 @@ public class PhotoService {
         return false;
     }
 
-    private List<CoverDTO> covers(String collectionId, Path root, String rel) {
+    List<CoverDTO> covers(String collectionId, Path root, String rel) {
+        return covers(collectionId, root, rel, null);
+    }
+
+    /** {@code known} is the folder's listing when the caller already has it (saves a second look). */
+    List<CoverDTO> covers(String collectionId, Path root, String rel, Scan known) {
         Path start = rel.isEmpty() ? root : root.resolve(rel.replace('/', java.io.File.separatorChar));
         List<CoverDTO> out = new ArrayList<>();
         int[] visited = {0};
-        collectCovers(collectionId, root, start, out, visited);
+        collectCovers(collectionId, root, start, out, visited, known);
         return out;
     }
 
-    private void collectCovers(String collectionId, Path root, Path dir, List<CoverDTO> out, int[] visited) {
+    private Scan scanOrNull(Path dir) {
+        try {
+            return scan(dir);
+        } catch (ResponseStatusException ex) {
+            return null;
+        }
+    }
+
+    /** True when this listing, or any folder inside it, holds a photo. */
+    private boolean hasPhotos(Scan listing) {
+        if (!listing.images.isEmpty()) {
+            return true;
+        }
+        for (Path folder : listing.folders) {
+            if (containsPhotos(folder, 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void collectCovers(String collectionId, Path root, Path dir, List<CoverDTO> out, int[] visited,
+            Scan known) {
         if (out.size() >= COVERS || visited[0]++ > COVER_SEARCH_LIMIT) {
             return;
         }
-        Scan scan;
-        try {
-            scan = scan(dir);
-        } catch (ResponseStatusException ex) {
-            return;
+        Scan scan = known;
+        if (scan == null) {
+            try {
+                scan = scan(dir);
+            } catch (ResponseStatusException ex) {
+                return;
+            }
         }
         String rel = relative(root, dir);
         for (Path image : scan.images) {
@@ -314,7 +470,7 @@ public class PhotoService {
             out.add(new CoverDTO(collectionId, rel, encode(image.getFileName().toString())));
         }
         for (Path folder : scan.folders) {
-            collectCovers(collectionId, root, folder, out, visited);
+            collectCovers(collectionId, root, folder, out, visited, null);
             if (out.size() >= COVERS) {
                 return;
             }
@@ -323,11 +479,11 @@ public class PhotoService {
 
     // ---- path safety ----
 
-    private PhotoCollection collection(String id) {
+    PhotoCollection collection(String id) {
         return collections.findById(id).orElseThrow(() -> notFound("Collection not found"));
     }
 
-    private Path realRoot(PhotoCollection collection) {
+    Path realRoot(PhotoCollection collection) {
         try {
             return Paths.get(collection.getFolder()).toRealPath();
         } catch (IOException | RuntimeException ex) {
@@ -403,13 +559,33 @@ public class PhotoService {
         } catch (RuntimeException ex) {
             throw notFound("Not found");
         }
-        if (!resolved.startsWith(base) || Files.isSymbolicLink(resolved)) {
+        if (!resolved.startsWith(base)) {
+            throw notFound("Not found");
+        }
+        // Every step must be a real folder: a link in the middle of the path (a symbolic link, or
+        // a junction on Windows) could otherwise lead out of the collection.
+        Path step = base;
+        for (String part : rel.split("/")) {
+            if (part.isEmpty()) {
+                continue;
+            }
+            step = step.resolve(part);
+            if (Files.isSymbolicLink(step)) {
+                throw notFound("Not found");
+            }
+        }
+        try {
+            if (Files.exists(resolved, LinkOption.NOFOLLOW_LINKS)
+                    && !resolved.toRealPath().startsWith(base.toRealPath())) {
+                throw notFound("Not found");
+            }
+        } catch (IOException ex) {
             throw notFound("Not found");
         }
         return resolved;
     }
 
-    private String relative(Path root, Path dir) {
+    String relative(Path root, Path dir) {
         if (dir.equals(root)) {
             return "";
         }
@@ -434,7 +610,7 @@ public class PhotoService {
 
     // ---- file facts ----
 
-    private static boolean isImage(String name) {
+    static boolean isImage(String name) {
         String lower = name.toLowerCase(Locale.ROOT);
         int dot = lower.lastIndexOf('.');
         return dot >= 0 && EXTENSIONS.contains(lower.substring(dot));
@@ -457,7 +633,7 @@ public class PhotoService {
         }
     }
 
-    private static long size(Path p) {
+    static long size(Path p) {
         try {
             return Files.size(p);
         } catch (IOException ex) {
@@ -552,7 +728,7 @@ public class PhotoService {
     }
 
 
-    private byte[] thumbnail(Path dir, Path file, int target) {
+    byte[] thumbnail(Path dir, Path file, int target) {
         String name = file.getFileName().toString();
         Path cacheDir = dir.resolve(THUMB_FOLDER);
         Path cached = cacheDir.resolve(name + "." + target + ".jpg");
@@ -565,13 +741,26 @@ public class PhotoService {
             // fall through and rebuild
         }
         byte[] bytes = render(file, target);
+        if (Files.isSymbolicLink(cacheDir)) {
+            return bytes; // never write through a link that could lead out of the photo folder
+        }
+        Path tmp = null;
         try {
             Files.createDirectories(cacheDir);
-            Path tmp = Files.createTempFile(cacheDir, "t", ".tmp");
+            tmp = Files.createTempFile(cacheDir, "t", ".tmp");
             Files.write(tmp, bytes);
             Files.move(tmp, cached, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            tmp = null;
         } catch (IOException | RuntimeException ex) {
             // Read-only folder: serve the thumbnail without caching it.
+        } finally {
+            if (tmp != null) {
+                try {
+                    Files.deleteIfExists(tmp); // the temporary file this method just created
+                } catch (IOException ignored) {
+                    // left for the next run
+                }
+            }
         }
         return bytes;
     }
@@ -586,6 +775,9 @@ public class PhotoService {
             BufferedImage src;
             try {
                 reader.setInput(in, true, true);
+                if ((long) reader.getWidth(0) * reader.getHeight(0) > MAX_PIXELS) {
+                    throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "This photo is too large to preview");
+                }
                 int longEdge = Math.max(reader.getWidth(0), reader.getHeight(0));
                 ImageReadParam param = reader.getDefaultReadParam();
                 int step = Math.max(1, longEdge / (target * 2));

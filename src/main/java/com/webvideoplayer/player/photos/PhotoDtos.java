@@ -71,4 +71,67 @@ public final class PhotoDtos {
             boolean hasNext,
             List<ImageDTO> images) {
     }
+
+    // ---- statistics ----
+
+    public record CollectionStat(String id, String name, int albums, long photos, long sizeBytes) {
+    }
+
+    public record AlbumStat(String collectionId, String collectionName, String path, String name,
+            long photos, long sizeBytes) {
+    }
+
+    /** Totals over all photo collections that can be reached. */
+    public record PhotoStatsDTO(
+            int collections,
+            int albums,
+            long photos,
+            long sizeBytes,
+            List<CollectionStat> perCollection,
+            List<AlbumStat> biggestAlbums) {
+    }
+
+    // ---- thumbnails task ----
+
+    /** Progress of preparing the thumbnails of one collection. */
+    public record ThumbnailJobDTO(
+            String collectionId,
+            String collectionName,
+            String state,
+            long total,
+            long done,
+            long failed) {
+    }
+
+    // ---- search ----
+
+    public record CollectionHit(String id, String name, int albumCount, int photoCount, CoverDTO cover) {
+    }
+
+    public record AlbumHit(String collectionId, String collectionName, String path, String name,
+            int photoCount, CoverDTO cover) {
+    }
+
+    public record PhotoHit(String collectionId, String collectionName, String path, String albumName,
+            String imageId, String name) {
+    }
+
+    public record PhotoSearchDTO(
+            String query,
+            List<CollectionHit> collections,
+            List<AlbumHit> albums,
+            List<PhotoHit> photos,
+            boolean truncated) {
+    }
+
+    // ---- settings ----
+
+    /** Photo preferences. Every field is optional when updating. */
+    public record PhotoSettingsDTO(
+            Integer slideshowSeconds,
+            String slideshowMusic,
+            Integer slideshowVolume,
+            String density,
+            Boolean showOnHome) {
+    }
 }

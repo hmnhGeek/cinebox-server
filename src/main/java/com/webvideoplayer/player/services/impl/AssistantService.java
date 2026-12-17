@@ -135,6 +135,8 @@ public class AssistantService {
             talk, thanks, opinions, questions about you, general questions \
             or anything that is not a request to find, play, identify or \
             import a movie. Leave the other fields empty.
+            - Requests about photos, pictures, albums or slideshows are \
+            not movie requests: use "chat" for them too.
             """;
 
     private static final String CHAT_PROMPT = """
@@ -155,6 +157,12 @@ public class AssistantService {
             never invent titles they own, and never say you know their \
             library.
             - Never claim you played, moved, saved or changed anything.
+            - The user also keeps photo collections in CineBox. You \
+            cannot see their photos, albums or file names. If they ask \
+            about photos, say so kindly and point them to the search box at \
+            the top of CineBox, which finds photo collections, albums and \
+            photos by name, and to the Photos section on the home page. \
+            Never invent photos or albums.
             - When it fits, you can mention what you can do for them: \
             find movies in their library by mood, genre or actor, find \
             movies similar to one they own, work out a movie from a vague \

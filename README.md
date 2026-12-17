@@ -10,6 +10,8 @@ The web interface lives in the companion repository, [cinebox](https://github.co
 
 ## Features
 
+- **Photos:** photo collections (one folder each; every sub-folder that holds photos is an album, found automatically), cached thumbnails in a hidden `.cinebox-thumbs` folder beside the photos, statistics, search by name, a thumbnail task and photo preferences. Originals are never changed. See `/api/v1/photos` in the API documentation.
+
 - Catalogue sync that indexes collections of movies in place. Your media files are never copied or moved.
 - Search by title, tags, genres, studios, actors and directors.
 - Technical information for each movie (codecs, resolution, audio, duration) read with ffprobe.
