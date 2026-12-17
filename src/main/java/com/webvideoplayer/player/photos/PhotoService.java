@@ -120,6 +120,19 @@ public class PhotoService {
     void warmUp() {
         for (PhotoCollection collection : collections.findAllByOrderByNameAsc()) {
             refreshLater(collection);
+            String key = collection.getId() + "|";
+            try {
+                counter.submit(() -> {
+                    try {
+                        browsed.put(key, new Browsed(collection.getName(), System.currentTimeMillis(),
+                                computeBrowse(collection, "")));
+                    } catch (RuntimeException ex) {
+                        // Counted on the first visit instead.
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ex) {
+                return;
+            }
         }
     }
 
@@ -131,6 +144,7 @@ public class PhotoService {
     /** Forgets what was counted (used when a fresh count is needed straight away). */
     void forgetCounts() {
         counted.clear();
+        browsed.clear();
     }
 
     private void refreshLater(PhotoCollection collection) {
@@ -266,8 +280,52 @@ public class PhotoService {
 
     // ---- browsing ----
 
+    private record Browsed(String name, long at, BrowseDTO result) {
+    }
+
+    private final java.util.concurrent.ConcurrentHashMap<String, Browsed> browsed =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.Set<String> browsing = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+    /**
+     * Opening an album counts its sub-albums and picks covers, which walks the folders. Like the
+     * collection list, the answer is kept and returned at once, and recounted in the background
+     * when it is more than {@link #REFRESH_AFTER_MILLIS} old. The path is checked on every call.
+     */
     public BrowseDTO browse(String collectionId, String path) {
         PhotoCollection collection = collection(collectionId);
+        Path root = realRoot(collection);
+        resolveDir(root, path); // refuses anything outside the collection, every time
+        String key = collectionId + "|" + (path == null ? "" : path);
+        Browsed known = browsed.get(key);
+        if (known == null || !java.util.Objects.equals(known.name, collection.getName())) {
+            BrowseDTO fresh = computeBrowse(collection, path);
+            if (browsed.size() >= 300) {
+                browsed.clear(); // a long session of browsing: start over rather than grow
+            }
+            browsed.put(key, new Browsed(collection.getName(), System.currentTimeMillis(), fresh));
+            return fresh;
+        }
+        if (System.currentTimeMillis() - known.at > REFRESH_AFTER_MILLIS && browsing.add(key)) {
+            try {
+                counter.submit(() -> {
+                    try {
+                        browsed.put(key, new Browsed(collection.getName(), System.currentTimeMillis(),
+                                computeBrowse(collection, path)));
+                    } catch (RuntimeException ex) {
+                        browsed.remove(key); // folder gone or unreadable: count again next time
+                    } finally {
+                        browsing.remove(key);
+                    }
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ex) {
+                browsing.remove(key);
+            }
+        }
+        return known.result;
+    }
+
+    private BrowseDTO computeBrowse(PhotoCollection collection, String path) {
         Path root = realRoot(collection);
         Path dir = resolveDir(root, path);
         Scan scan = scan(dir);

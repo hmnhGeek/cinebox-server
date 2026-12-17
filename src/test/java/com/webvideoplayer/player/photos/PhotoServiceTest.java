@@ -187,6 +187,8 @@ class PhotoServiceTest {
         assertEquals(2, service.browse("col1", "").albums().size());
         Files.createDirectories(root.resolve("Mumbai"));
         write(root.resolve("Mumbai/m1.jpg"), 100, 100, 1);
+        assertEquals(2, service.browse("col1", "").albums().size(), "the last count is shown at once");
+        service.forgetCounts(); // stands in for the background recount after a few seconds
         assertEquals(3, service.browse("col1", "").albums().size());
         assertEquals(3, service.listCollections().get(0).albumCount());
         assertEquals(collection.getFolder(), service.listCollections().get(0).folder());
