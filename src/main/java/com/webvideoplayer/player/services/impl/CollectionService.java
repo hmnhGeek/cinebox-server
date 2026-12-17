@@ -192,6 +192,25 @@ public class CollectionService {
             );
         }
 
+        boolean ascending = sortDirection == Sort.Direction.ASC;
+
+        // Year and quality come from related tables and have their own
+        // queries, which fix the order themselves (missing values last).
+        if ("year".equals(sortProperty) || "quality".equals(sortProperty)) {
+
+            PageRequest unsorted = PageRequest.of(page, size);
+
+            Page<MediaItem> related = "year".equals(sortProperty)
+                    ? (ascending
+                    ? mediaItemRepository.findPageByYearAsc(id, unsorted)
+                    : mediaItemRepository.findPageByYearDesc(id, unsorted))
+                    : (ascending
+                    ? mediaItemRepository.findPageByQualityAsc(id, unsorted)
+                    : mediaItemRepository.findPageByQualityDesc(id, unsorted));
+
+            return mapToVideoMetadata(related);
+        }
+
         Sort sort = Sort.by(sortDirection, sortProperty);
 
         // Add a deterministic secondary sort so records with identical
@@ -229,10 +248,13 @@ public class CollectionService {
             case "fileSizeBytes" -> "fileSizeBytes";
             case "durationSeconds" -> "durationSeconds";
             case "lastModifiedAt" -> "lastModifiedAt";
+            case "year" -> "year";
+            case "quality" -> "quality";
             default -> throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Unsupported sort field. Supported fields are: "
-                            + "title, fileSizeBytes, durationSeconds, lastModifiedAt."
+                            + "title, fileSizeBytes, durationSeconds, "
+                            + "lastModifiedAt, year, quality."
             );
         };
     }

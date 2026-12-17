@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- `GET /api/v1/collections/{id}/videos` can now be sorted by `year` and by `quality`. Quality orders by video height, then video bitrate, then title. Movies without a year, or without technical information yet, are always listed last, whichever direction is chosen.
+
 ## 1.3.1 - 2026-12-16
 
 Fixes collection sync on new installations.
