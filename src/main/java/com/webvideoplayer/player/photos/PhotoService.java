@@ -70,7 +70,13 @@ public class PhotoService {
     public List<CollectionDTO> listCollections() {
         List<CollectionDTO> out = new ArrayList<>();
         for (PhotoCollection collection : collections.findAllByOrderByNameAsc()) {
-            out.add(summary(collection));
+            CollectionDTO summary = summary(collection);
+
+            // Like movie collections, one whose folder is not reachable (an unplugged
+            // drive, a renamed folder) is left out until the folder is back.
+            if (summary.available()) {
+                out.add(summary);
+            }
         }
         return out;
     }
@@ -164,6 +170,9 @@ public class PhotoService {
         Path root = realRoot(collection(collectionId));
         Path dir = resolveDir(root, path);
         List<Path> images = scan(dir).images;
+        if (page == 0) {
+            pruneOrphanThumbnails(dir);
+        }
         long total = images.size();
         int totalPages = total == 0 ? 0 : (int) ((total + size - 1) / size);
         int from = (int) Math.min((long) page * size, total);
@@ -429,6 +438,69 @@ public class PhotoService {
     }
 
     // ---- thumbnails ----
+
+    /**
+     * Deletes cached thumbnails whose photo no longer exists. This only ever touches regular
+     * files inside CineBox's own hidden cache folder, and only names that CineBox itself
+     * wrote ("photo.jpg.320.jpg"); photos and anything else a person put there are left alone.
+     * Best effort: a read-only folder or a busy file is simply skipped.
+     */
+    private void pruneOrphanThumbnails(Path dir) {
+        Path cacheDir = dir.resolve(THUMB_FOLDER);
+
+        if (!Files.isDirectory(cacheDir, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+
+        try (Stream<Path> files = Files.list(cacheDir)) {
+            for (Path cached : (Iterable<Path>) files::iterator) {
+                String original = originalOf(cached.getFileName().toString());
+
+                if (original == null
+                        || !Files.isRegularFile(cached, LinkOption.NOFOLLOW_LINKS)
+                        || Files.exists(dir.resolve(original), LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
+
+                try {
+                    Files.deleteIfExists(cached);
+                } catch (IOException ex) {
+                    // Skip it; it is tried again the next time the album is opened.
+                }
+            }
+        } catch (IOException | RuntimeException ex) {
+            // The cache folder could not be read; nothing to clean.
+        }
+    }
+
+    /** "photo.jpg.320.jpg" gives "photo.jpg"; anything not shaped like our cache files gives null. */
+    static String originalOf(String cacheName) {
+        if (!cacheName.endsWith(".jpg")) {
+            return null;
+        }
+
+        String withoutJpg = cacheName.substring(0, cacheName.length() - 4);
+        int dot = withoutJpg.lastIndexOf('.');
+
+        if (dot <= 0) {
+            return null;
+        }
+
+        try {
+            if (!THUMB_SIZES.contains(Integer.parseInt(withoutJpg.substring(dot + 1)))) {
+                return null;
+            }
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+
+        String original = withoutJpg.substring(0, dot);
+
+        return original.isEmpty() || original.contains("/") || original.contains("\\")
+                ? null
+                : original;
+    }
+
 
     private byte[] thumbnail(Path dir, Path file, int target) {
         String name = file.getFileName().toString();

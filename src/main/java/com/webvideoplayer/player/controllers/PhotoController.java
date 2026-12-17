@@ -26,7 +26,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -94,7 +93,8 @@ public class PhotoController {
         ResponseEntity.BodyBuilder response = ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(served.contentType()))
                 .lastModified(served.modifiedAt())
-                .cacheControl(CacheControl.maxAge(Duration.ofHours(12)).cachePrivate())
+                // Revalidate every time: an unchanged photo costs only a 304, and a replaced one shows at once.
+                .cacheControl(CacheControl.noCache().cachePrivate())
                 .header("X-Content-Type-Options", "nosniff");
         if (served.bytes() != null) {
             return response.contentLength(served.bytes().length).body(new ByteArrayResource(served.bytes()));

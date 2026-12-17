@@ -203,12 +203,16 @@ class PhotoServiceTest {
     }
 
     @Test
-    void aMissingFolderIsReportedAsUnavailableNotAnError() {
+    void aCollectionWhoseFolderIsGoneIsHiddenAndComesBackWithTheFolder() throws IOException {
+        Path folder = root.resolve("Goa");
         collection.setFolder(root.resolve("gone").toString());
-        CollectionDTO listed = service.listCollections().get(0);
-        assertFalse(listed.available());
-        assertEquals(0, listed.albumCount());
+
+        assertTrue(service.listCollections().isEmpty(), "an unreachable collection is not listed");
         assertThrows(ResponseStatusException.class, () -> service.browse("col1", ""));
+
+        Files.createDirectories(root.resolve("gone"));
+        assertEquals(1, service.listCollections().size(), "it returns once the folder is back");
+        assertTrue(Files.isDirectory(folder));
     }
 
     @Test
@@ -220,6 +224,40 @@ class PhotoServiceTest {
         assertEquals(before, hash(photo));
         assertTrue(Files.isDirectory(root.resolve("Goa")));
         assertThrows(ResponseStatusException.class, () -> service.deleteCollection("missing"));
+    }
+
+    @Test
+    void thumbnailsOfDeletedPhotosAreCleanedUpAndNothingElseIsTouched() throws Exception {
+        service.image("col1", "Goa", PhotoService.encode("img2.jpg"), 320);
+        service.image("col1", "Goa", PhotoService.encode("img10.jpg"), 320);
+        service.image("col1", "Goa", PhotoService.encode("img10.jpg"), 640);
+        Path cache = root.resolve("Goa/.cinebox-thumbs");
+        Files.writeString(cache.resolve("my-notes.txt"), "not ours");
+        Files.writeString(cache.resolve("odd.jpg"), "not our naming");
+        Path keep = root.resolve("Goa/img2.jpg");
+        String before = hash(keep);
+
+        Files.delete(root.resolve("Goa/img10.jpg"));
+        service.listImages("col1", "Goa", 0, 60);
+
+        assertFalse(Files.exists(cache.resolve("img10.jpg.320.jpg")));
+        assertFalse(Files.exists(cache.resolve("img10.jpg.640.jpg")));
+        assertTrue(Files.exists(cache.resolve("img2.jpg.320.jpg")), "thumbnail of a photo that is still there stays");
+        assertTrue(Files.exists(cache.resolve("my-notes.txt")), "files CineBox did not write stay");
+        assertTrue(Files.exists(cache.resolve("odd.jpg")));
+        assertEquals(before, hash(keep));
+        assertTrue(Files.exists(root.resolve("Goa/notes.txt")));
+    }
+
+    @Test
+    void cacheFileNamesAreRecognisedOnlyInTheShapeCineBoxWrites() {
+        assertEquals("a.jpg", PhotoService.originalOf("a.jpg.320.jpg"));
+        assertEquals("my.photo.png", PhotoService.originalOf("my.photo.png.1600.jpg"));
+        assertNull(PhotoService.originalOf("a.jpg.999.jpg"));
+        assertNull(PhotoService.originalOf("a.jpg"));
+        assertNull(PhotoService.originalOf("notes.txt"));
+        assertNull(PhotoService.originalOf(".320.jpg"));
+        assertNull(PhotoService.originalOf("../a.jpg.320.jpg"));
     }
 
     @Test
