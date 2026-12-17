@@ -20,6 +20,20 @@ The web interface lives in the companion repository, [cinebox](https://github.co
 - Optional chat assistant (Groq) for natural-language search and recommendations.
 - Library database encrypted with SQLCipher (AES-256).
 
+## Install the finished app
+
+If you only want to use CineBox, you do not need this repository. A Windows installer that bundles the server, the web interface, a Java runtime and FFmpeg is published on the [releases page](https://github.com/hmnhGeek/cinebox-installer/releases). The rest of this document is for running or changing the server from source.
+
+## How the pieces fit
+
+| Part | Repository | Role |
+|---|---|---|
+| Server (this repository) | `cinebox-server` | Scans media folders, keeps the encrypted catalogue, serves the API, artwork and video streams |
+| Web interface | [`cinebox`](https://github.com/hmnhGeek/cinebox) | The React interface; calls this server's `/api/v1` |
+| Installer | `cinebox-installer` | Builds the single-file Windows installer from the two above |
+
+For the full architecture, data model and decisions, see the [CineBox design book](https://hmnhgeek.github.io/cinebox/).
+
 ## Requirements
 
 - Java 21
@@ -38,6 +52,18 @@ The API is served on port 8080 under `/api/v1`. To build a jar instead:
 ./mvnw -DskipTests package
 ```
 
+## API documentation
+
+The server can describe its own API with OpenAPI and show an interactive page for it. It is **off by default**: the server has no sign-in, and the page can send real requests, including deletes. Switch it on for a run:
+
+```bash
+CINEBOX_API_DOCS=true ./mvnw spring-boot:run
+```
+
+Then open http://localhost:8080/swagger-ui.html. The raw OpenAPI document is at `/v3/api-docs`. Only the `/api` endpoints are listed. Use it only on a network you trust.
+
+On Windows PowerShell, set the variable first: `$env:CINEBOX_API_DOCS = "true"`.
+
 ## Configuration
 
 Settings are read from `application.properties` and can be overridden with environment variables.
@@ -49,9 +75,33 @@ Settings are read from `application.properties` and can be overridden with envir
 | `CINEBOX_DB_KEY` | Database key. If unset, a key file under `~/.cinebox` is used and created on first run | unset |
 | `CINEBOX_PROFILE_STORAGE_PATH` | Folder for encrypted actor profile images | `./data/person-profiles` |
 | `CINEBOX_FFMPEG_DIR` | Folder containing `ffmpeg` and `ffprobe` | search `PATH` |
+| `CINEBOX_API_DOCS` | `true` serves the OpenAPI document and the interactive API page | `false` |
 | `GROQ_MODEL` | Model used by the optional assistant | `openai/gpt-oss-120b` |
 
 The assistant's API key and the TMDB key are entered in the web interface and stored by the application. They are never read from files or environment variables and are never sent to the browser.
+
+## Project layout
+
+```
+src/main/java/com/webvideoplayer/player/
+  controllers/    REST endpoints under /api/v1
+  services/       business logic (sync, search, previews, statistics)
+  repositories/   Spring Data JPA queries
+  entities/       database tables
+  dto/            request and response shapes
+  db/             SQLite and SQLCipher setup
+  ai/, tmdb/      the optional assistant and the TMDB import
+  config/         CORS, async executor, OpenAPI description
+src/test/         unit tests
+```
+
+## Tests
+
+```bash
+./mvnw -q test -Dtest=<TestClass>
+```
+
+Run individual test classes. `PlayerApplicationTests` starts the whole application, so point `CINEBOX_DB_PATH` at a throwaway file, never at your real library.
 
 ## Security notes
 
