@@ -6,7 +6,10 @@ import com.webvideoplayer.player.photos.PhotoDtos.CollectionHit;
 import com.webvideoplayer.player.photos.PhotoDtos.CoverDTO;
 import com.webvideoplayer.player.photos.PhotoDtos.PhotoHit;
 import com.webvideoplayer.player.photos.PhotoDtos.PhotoSearchDTO;
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -14,49 +17,128 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * Finds photo collections, albums and photos by name (collection name, folder name, file name).
- * Only reads, and only looks at names, never inside a photo. The walk is capped in time and in
- * the number of entries looked at, so a very large or slow drive cannot hold the search up; the
- * answer then says it was cut short.
+ * Only reads, and only looks at names, never inside a photo.
+ *
+ * <p>Walking a big photo library on every keystroke would be slow, so the names are kept in
+ * memory: they are read once when the app starts and again in the background whenever they are
+ * more than {@link #REFRESH_AFTER_MILLIS} old, and a search is a quick match over that list. A
+ * collection that has not been read yet is read on the spot (the first time only).
  */
 @Service
 @RequiredArgsConstructor
 public class PhotoSearchService {
 
     static final int MIN_QUERY = 2;
+    static final long REFRESH_AFTER_MILLIS = 30_000;
     private static final int MAX_COLLECTIONS = 6;
     private static final int MAX_ALBUMS = 12;
     private static final int MAX_PHOTOS = 24;
-    private static final int MAX_ENTRIES = 40_000;
-    private static final long MAX_MILLIS = 2_000;
+    private static final int MAX_ENTRIES = 400_000;
     private static final int MAX_DEPTH = 12;
 
     private final PhotoService photos;
 
-    private static final class Walk {
-        final String needle;
-        final long started = System.currentTimeMillis();
-        int entries;
-        boolean truncated;
-        final List<AlbumHit> albums = new ArrayList<>();
-        final List<PhotoHit> found = new ArrayList<>();
+    /** One folder that holds photos somewhere inside it. */
+    private record Folder(String path, String name, boolean isRoot, List<String> photoNames) {
+    }
 
-        Walk(String needle) {
-            this.needle = needle;
-        }
+    private record Index(String signature, long at, List<Folder> folders) {
+    }
 
-        boolean full() {
-            return albums.size() >= MAX_ALBUMS && found.size() >= MAX_PHOTOS;
-        }
+    private final ConcurrentHashMap<String, Index> indexes = new ConcurrentHashMap<>();
+    private final Set<String> refreshing = ConcurrentHashMap.newKeySet();
+    private final ExecutorService reader = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "photo-search-index");
+        thread.setDaemon(true);
+        return thread;
+    });
 
-        boolean outOfBudget() {
-            if (entries > MAX_ENTRIES || System.currentTimeMillis() - started > MAX_MILLIS) {
-                truncated = true;
-            }
-            return truncated;
+    @EventListener(ApplicationReadyEvent.class)
+    void warmUp() {
+        for (PhotoService.Root root : photos.availableRoots()) {
+            refreshLater(root);
         }
+    }
+
+    @PreDestroy
+    void stop() {
+        reader.shutdownNow();
+    }
+
+    /** Forgets the names read so far (used when a fresh read is needed straight away). */
+    void forgetIndex() {
+        indexes.clear();
+    }
+
+    private static String signatureOf(PhotoService.Root root) {
+        return root.collection().getId() + "|" + root.path();
+    }
+
+    private void refreshLater(PhotoService.Root root) {
+        String id = root.collection().getId();
+        if (!refreshing.add(id)) {
+            return;
+        }
+        try {
+            reader.submit(() -> {
+                try {
+                    indexes.put(id, read(root));
+                } catch (RuntimeException ex) {
+                    // Tried again on a later search.
+                } finally {
+                    refreshing.remove(id);
+                }
+            });
+        } catch (RejectedExecutionException ex) {
+            refreshing.remove(id);
+        }
+    }
+
+    private Index read(PhotoService.Root root) {
+        List<Folder> out = new ArrayList<>();
+        int[] entries = {0};
+        walk(root, root.path(), 0, out, entries);
+        return new Index(signatureOf(root), System.currentTimeMillis(), out);
+    }
+
+    /** Reads one folder and below; returns true when a photo was found in it or beneath it. */
+    private boolean walk(PhotoService.Root root, Path dir, int depth, List<Folder> out, int[] entries) {
+        if (depth > MAX_DEPTH || entries[0] > MAX_ENTRIES) {
+            return false;
+        }
+        PhotoService.Scan scan;
+        try {
+            scan = photos.scan(dir);
+        } catch (ResponseStatusException ex) {
+            return false;
+        }
+        entries[0] += scan.images().size() + scan.folders().size();
+
+        // Placed before its children so results keep the folder order.
+        int slot = out.size();
+        out.add(null);
+        List<String> names = new ArrayList<>(scan.images().size());
+        for (Path image : scan.images()) {
+            names.add(image.getFileName().toString());
+        }
+        boolean found = !names.isEmpty();
+        for (Path folder : scan.folders()) {
+            found |= walk(root, folder, depth + 1, out, entries);
+        }
+        if (found) {
+            out.set(slot, new Folder(photos.relative(root.path(), dir),
+                    depth == 0 ? root.collection().getName() : dir.getFileName().toString(),
+                    depth == 0, names));
+        }
+        return found;
     }
 
     public PhotoSearchDTO search(String query) {
@@ -65,60 +147,60 @@ public class PhotoSearchService {
             return new PhotoSearchDTO(text, List.of(), List.of(), List.of(), false);
         }
         String needle = text.toLowerCase(Locale.ROOT);
-        Walk walk = new Walk(needle);
+        long now = System.currentTimeMillis();
+
         List<CollectionHit> collectionHits = new ArrayList<>();
+        List<AlbumHit> albumHits = new ArrayList<>();
+        List<PhotoHit> photoHits = new ArrayList<>();
 
         for (PhotoService.Root root : photos.availableRoots()) {
-            if (collectionHits.size() < MAX_COLLECTIONS
-                    && root.collection().getName().toLowerCase(Locale.ROOT).contains(needle)) {
-                CollectionDTO summary = photos.summary(root.collection());
-                collectionHits.add(new CollectionHit(summary.id(), summary.name(), summary.albumCount(),
-                        summary.photoCount(), summary.covers().isEmpty() ? null : summary.covers().get(0)));
-            }
-            if (!walk.full() && !walk.outOfBudget()) {
-                visit(root, root.path(), 0, walk);
-            }
-        }
-        return new PhotoSearchDTO(text, collectionHits, walk.albums, walk.found, walk.truncated);
-    }
+            String collectionId = root.collection().getId();
+            String collectionName = root.collection().getName();
 
-    private void visit(PhotoService.Root root, Path dir, int depth, Walk walk) {
-        if (depth > MAX_DEPTH || walk.full() || walk.outOfBudget()) {
-            return;
-        }
-        PhotoService.Scan scan;
-        try {
-            scan = photos.scan(dir);
-        } catch (ResponseStatusException ex) {
-            return;
-        }
-        String rel = photos.relative(root.path(), dir);
-        String collectionId = root.collection().getId();
-        String albumName = depth == 0 ? root.collection().getName() : dir.getFileName().toString();
+            Index index = indexes.get(collectionId);
+            if (index == null || !index.signature.equals(signatureOf(root))) {
+                index = read(root); // first time for this collection: read it now
+                indexes.put(collectionId, index);
+            } else if (now - index.at > REFRESH_AFTER_MILLIS) {
+                refreshLater(root);
+            }
 
-        for (Path image : scan.images()) {
-            walk.entries++;
-            String name = image.getFileName().toString();
-            if (walk.found.size() < MAX_PHOTOS && name.toLowerCase(Locale.ROOT).contains(walk.needle)) {
-                walk.found.add(new PhotoHit(collectionId, root.collection().getName(), rel, albumName,
-                        PhotoService.encode(name), name));
+            if (collectionHits.size() < MAX_COLLECTIONS && collectionName.toLowerCase(Locale.ROOT).contains(needle)) {
+                // The collection list already keeps its counts and covers, so reuse them.
+                for (CollectionDTO summary : photos.listCollections()) {
+                    if (summary.id().equals(collectionId)) {
+                        collectionHits.add(new CollectionHit(summary.id(), summary.name(), summary.albumCount(),
+                                summary.photoCount(), summary.covers().isEmpty() ? null : summary.covers().get(0)));
+                        break;
+                    }
+                }
+            }
+
+            for (Folder folder : index.folders) {
+                if (folder == null) {
+                    continue;
+                }
+                if (!folder.isRoot && albumHits.size() < MAX_ALBUMS
+                        && folder.name.toLowerCase(Locale.ROOT).contains(needle)) {
+                    // The first photo of the folder, picked from the names already in memory (no disk).
+                    CoverDTO cover = folder.photoNames.isEmpty() ? null
+                            : new CoverDTO(collectionId, folder.path, PhotoService.encode(folder.photoNames.get(0)));
+                    albumHits.add(new AlbumHit(collectionId, collectionName, folder.path, folder.name,
+                            folder.photoNames.size(), cover));
+                }
+                if (photoHits.size() < MAX_PHOTOS) {
+                    for (String name : folder.photoNames) {
+                        if (photoHits.size() >= MAX_PHOTOS) {
+                            break;
+                        }
+                        if (name.toLowerCase(Locale.ROOT).contains(needle)) {
+                            photoHits.add(new PhotoHit(collectionId, collectionName, folder.path, folder.name,
+                                    PhotoService.encode(name), name));
+                        }
+                    }
+                }
             }
         }
-        for (Path folder : scan.folders()) {
-            walk.entries++;
-            String name = folder.getFileName().toString();
-            if (walk.albums.size() < MAX_ALBUMS && name.toLowerCase(Locale.ROOT).contains(walk.needle)
-                    && photos.containsPhotos(folder, 0)) {
-                String folderRel = photos.relative(root.path(), folder);
-                List<CoverDTO> covers = photos.covers(collectionId, root.path(), folderRel);
-                Path inside = folder;
-                walk.albums.add(new AlbumHit(collectionId, root.collection().getName(), folderRel, name,
-                        photos.scan(inside).images().size(), covers.isEmpty() ? null : covers.get(0)));
-            }
-            visit(root, folder, depth + 1, walk);
-            if (walk.full() || walk.outOfBudget()) {
-                return;
-            }
-        }
+        return new PhotoSearchDTO(text, collectionHits, albumHits, photoHits, false);
     }
 }

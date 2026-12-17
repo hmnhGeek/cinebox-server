@@ -166,6 +166,18 @@ class PhotoToolsTest {
         assertFalse(search.search("goa").truncated());
     }
 
+    @Test
+    void searchMatchesInMemoryNamesAndRereadsWhenTheyAreForgottenOrAgeOut() throws IOException {
+        PhotoSearchService search = new PhotoSearchService(photos);
+        assertEquals(1, search.search("snow").photos().size(), "read the first time");
+
+        png(root.resolve("Manali/snow-2.png"));
+        assertEquals(1, search.search("SNOW").photos().size(), "a recent read is reused, not walked again");
+
+        search.forgetIndex();
+        assertEquals(2, search.search("snow").photos().size(), "a fresh read sees the new photo");
+    }
+
     // ---- preferences ----
 
     @Test
