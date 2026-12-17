@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- Photo browsing, phase 1: `/api/v1/photos`. A photo collection is one folder anywhere on disk, and every folder inside it is found automatically as an album (new folders appear without any sync). Endpoints create, rename and delete collections; browse the albums and sub-folders inside a collection; and list photos (natural filename order, paged). A photo is served as the original or a 320, 640 or 1600 pixel JPEG thumbnail. Photos are read only and never changed; removing a collection only removes its entry. Thumbnails are cached in a hidden `.cinebox-thumbs` folder next to the photos, and are made on the fly if that folder cannot be written. Phone photos stored sideways (EXIF orientation) are turned upright. Paths that leave the folder, symbolic links, hidden folders and unsupported or unreadable files are refused or skipped. Supported formats: JPG, PNG, WebP, GIF and BMP. Photo collections use their own table; movie collections are not affected.
 - Optional interactive API documentation (OpenAPI, Swagger UI). It is off by default; set `CINEBOX_API_DOCS=true` to serve it at `/swagger-ui.html`, with the raw document at `/v3/api-docs`. Only `/api` endpoints are listed, and the collection videos endpoint documents its pagination and sort options.
 
 ### Changed
