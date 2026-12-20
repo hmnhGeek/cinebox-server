@@ -216,7 +216,7 @@ public class PhotoController {
 
     @GetMapping("/settings")
     @Operation(summary = "Photo preferences",
-            description = "Slideshow seconds, music and volume, the default photo size, and whether Photos "
+            description = "Slideshow seconds and volume, the default photo size, and whether Photos "
                     + "shows on the home page.")
     public PhotoSettingsDTO settings() {
         return settingsService.get();
@@ -224,8 +224,8 @@ public class PhotoController {
 
     @PutMapping("/settings")
     @Operation(summary = "Change photo preferences",
-            description = "Send only the fields to change. Seconds are 3, 5 or 8; music is off or one of "
-                    + "the five themes; volume is 0 to 100; size is small, medium or large.")
+            description = "Send only the fields to change. Seconds are 3, 5 or 8; volume is 0 to 100; "
+                    + "size is small, medium or large. The slideshow picks its own music.")
     public PhotoSettingsDTO updateSettings(@RequestBody PhotoSettingsDTO request) {
         return settingsService.update(request);
     }

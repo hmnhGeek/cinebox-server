@@ -4,13 +4,11 @@
 
 # CineBox Server
 
-CineBox is a personal, self-hosted movie library with a cinematic interface. This repository is the backend: a Spring Boot service that scans your media folders, keeps a catalogue in an encrypted local database, and serves the library, artwork and video streams to the web interface.
+CineBox is a personal, self-hosted movie and photo library with a cinematic interface. This repository is the backend: a Spring Boot service that scans your media folders, keeps a catalogue in an encrypted local database, and serves the library, artwork and video streams to the web interface.
 
 The web interface lives in the companion repository, [cinebox](https://github.com/hmnhGeek/cinebox).
 
 ## Features
-
-- **Photos:** photo collections (one folder each; every sub-folder that holds photos is an album, found automatically), cached thumbnails in a hidden `.cinebox-thumbs` folder beside the photos, statistics, search by name, a thumbnail task and photo preferences. Originals are never changed. See `/api/v1/photos` in the API documentation.
 
 - Catalogue sync that indexes collections of movies in place. Your media files are never copied or moved.
 - Search by title, tags, genres, studios, actors and directors.
@@ -19,8 +17,32 @@ The web interface lives in the companion repository, [cinebox](https://github.co
 - Actor profiles with encrypted-at-rest images.
 - Continue watching, with remembered playback positions.
 - Metadata management with NFO read and write-back, and optional TMDB import.
-- Optional chat assistant (Groq) for natural-language search and recommendations.
+- Optional chat assistant (Groq) for natural-language search and recommendations, covering movies and photos.
 - Library database encrypted with SQLCipher (AES-256).
+
+## Photos
+
+A photo collection is one folder. Every sub-folder that holds photos is an album, found automatically. Original photos are never changed; thumbnails are cached in a hidden `.cinebox-thumbs` folder beside them. A collection whose folder cannot be reached is not shown.
+
+- Albums carry people and tags, which search also matches.
+- Actors can be known only from photos. Their portrait and banner can be uploaded or copied from their albums.
+- A folder listing for choosing a collection path is answered only on the computer running the server.
+
+### `cinebox.json`
+
+An album folder may hold a `cinebox.json` file. CineBox reads it and keeps the result in its database; it never writes the file.
+
+```json
+{
+  "version": 1,
+  "title": "Summer by the lake",
+  "people": ["Alex Doe"],
+  "tags": ["outdoor", "summer"],
+  "source": "https://example.com/album"
+}
+```
+
+A name in `people` becomes an actor only when you confirm it in the web interface, unless that actor already exists.
 
 ## Install the finished app
 
