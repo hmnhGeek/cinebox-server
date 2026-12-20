@@ -36,6 +36,13 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.webvideoplayer.player.photos.PhotoLabelDtos.CollectionLabels;
+import com.webvideoplayer.player.photos.PhotoLabelDtos.LabelRequest;
+import com.webvideoplayer.player.photos.PhotoLabelDtos.NameDecision;
+import com.webvideoplayer.player.photos.PhotoLabelDtos.PersonAlbum;
+import com.webvideoplayer.player.photos.PhotoLabelDtos.Suggestion;
+import com.webvideoplayer.player.photos.PhotoLabelService;
+import com.webvideoplayer.player.photos.PhotoTaggingService;
 import java.util.List;
 import java.util.Map;
 
@@ -54,6 +61,8 @@ public class PhotoController {
     private final PhotoThumbnailService thumbnailService;
     private final PhotoSearchService searchService;
     private final PhotoSettingsService settingsService;
+    private final PhotoTaggingService taggingService;
+    private final PhotoLabelService labelService;
 
     // ---- collections ----
 
@@ -91,6 +100,7 @@ public class PhotoController {
             description = "Removes the collection from CineBox only. The folder and the photos stay on disk.")
     public void deleteCollection(@PathVariable String id) {
         photoService.deleteCollection(id);
+        labelService.forget(id);
     }
 
     // ---- browsing ----
@@ -224,5 +234,40 @@ public class PhotoController {
     public ResponseEntity<Map<String, String>> handle(ResponseStatusException ex) {
         String message = ex.getReason() == null ? "Request failed" : ex.getReason();
         return ResponseEntity.status(ex.getStatusCode()).body(Map.of("message", message));
+    }
+
+    // ---- people and tags ----
+
+    @GetMapping("/collections/{id}/labels")
+    @Operation(summary = "List the albums of a collection with their people and tags",
+            description = "Also lists names that match no actor, and the actors and tags to choose from. "
+                    + "Returns 404 when the folder cannot be reached.")
+    public CollectionLabels labels(@PathVariable String id) {
+        return taggingService.collection(id);
+    }
+
+    @PostMapping("/collections/{id}/labels")
+    @Operation(summary = "Add or remove people and tags on one or more albums",
+            description = "Stored in CineBox only; the photo folders are never changed.")
+    public CollectionLabels changeLabels(@PathVariable String id, @RequestBody LabelRequest request) {
+        return taggingService.change(id, request);
+    }
+
+    @GetMapping("/collections/{id}/label-suggestions")
+    @Operation(summary = "Suggest actors from folder and file names")
+    public List<Suggestion> labelSuggestions(@PathVariable String id) {
+        return taggingService.suggestions(id);
+    }
+
+    @PostMapping("/collections/{id}/label-names")
+    @Operation(summary = "Add an unrecognised name as an actor, or ignore it")
+    public CollectionLabels resolveName(@PathVariable String id, @RequestBody NameDecision decision) {
+        return taggingService.resolveName(id, decision.name(), decision.create());
+    }
+
+    @GetMapping("/people/{personId}/albums")
+    @Operation(summary = "List the photo albums an actor is on")
+    public List<PersonAlbum> personAlbums(@PathVariable String personId) {
+        return taggingService.albumsOf(personId);
     }
 }

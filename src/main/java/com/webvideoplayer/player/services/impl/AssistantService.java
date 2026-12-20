@@ -161,9 +161,16 @@ public class AssistantService {
               "surprise": true when they leave the choice to you.
               "count": true when they ask how many there are.
               "music": only if they ask for a kind of music: "soft-dawn" \
-            (soft), "velvet-evening" (smooth, romantic), "moonlit-piano" \
-            (gentle piano), "storm-rising" (dramatic, energetic), \
-            "golden-hour" (cinematic, warm) or "off" (silent). Else empty.
+            (soft), "velvet-evening" (smooth), "moonlit-piano" (gentle \
+            piano), "storm-rising" (dramatic, energetic), "golden-hour" \
+            (cinematic, warm), "rainy-window" (rain), "ocean-drift" \
+            (sea, waves), "candlelight" (romantic strings), \
+            "first-dance" (wedding, waltz), "sunday-stroll" (light, \
+            happy), "picnic" (cheerful, playful), "old-cinema" \
+            (vintage), "music-box" (childhood), "starfield" (space, \
+            night), "snowfall" (winter), "midnight-lounge" (late-night \
+            jazz), "silk" (slow, sultry), "lemonade" (sunny, summer), \
+            "confetti" (party, birthday) or "off" (silent). Else empty.
               "seconds": 3 for a fast slideshow, 8 for a slow one, 5 for \
             normal speed, only if they say so. Else null.
               "reply": one short, warm sentence in your voice leading into \

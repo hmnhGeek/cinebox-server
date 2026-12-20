@@ -31,8 +31,11 @@ public class PhotoSettingsService {
     static final String SHOW_ON_HOME = "photos.showOnHome";
 
     static final Set<Integer> SECONDS_CHOICES = Set.of(3, 5, 8);
-    static final Set<String> MUSIC_CHOICES =
-            Set.of("off", "soft-dawn", "velvet-evening", "moonlit-piano", "storm-rising", "golden-hour");
+    static final Set<String> MUSIC_CHOICES = Set.of(
+            "off", "soft-dawn", "velvet-evening", "moonlit-piano", "storm-rising", "golden-hour",
+            "rainy-window", "ocean-drift", "candlelight", "first-dance", "sunday-stroll",
+            "picnic", "old-cinema", "music-box", "starfield", "snowfall", "midnight-lounge", "silk",
+            "lemonade", "confetti");
     static final Set<String> DENSITY_CHOICES = Set.of("small", "medium", "large");
 
     private final ApplicationSettingRepository settings;

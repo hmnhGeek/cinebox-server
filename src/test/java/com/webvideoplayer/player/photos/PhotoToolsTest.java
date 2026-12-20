@@ -146,7 +146,7 @@ class PhotoToolsTest {
 
     @Test
     void searchFindsCollectionsAlbumsAndPhotosByNameOnly() {
-        PhotoSearchService search = new PhotoSearchService(photos);
+        PhotoSearchService search = new PhotoSearchService(photos, org.mockito.Mockito.mock(PhotoLabelService.class));
 
         PhotoSearchDTO goa = search.search("GOA");
         assertEquals(List.of("Goa"), goa.albums().stream().map(a -> a.name()).toList());
@@ -168,7 +168,7 @@ class PhotoToolsTest {
 
     @Test
     void searchMatchesInMemoryNamesAndRereadsWhenTheyAreForgottenOrAgeOut() throws IOException {
-        PhotoSearchService search = new PhotoSearchService(photos);
+        PhotoSearchService search = new PhotoSearchService(photos, org.mockito.Mockito.mock(PhotoLabelService.class));
         assertEquals(1, search.search("snow").photos().size(), "read the first time");
 
         png(root.resolve("Manali/snow-2.png"));
@@ -180,7 +180,7 @@ class PhotoToolsTest {
 
     @Test
     void searchAlsoMatchesACollectionsDescription() {
-        PhotoSearchService search = new PhotoSearchService(photos);
+        PhotoSearchService search = new PhotoSearchService(photos, org.mockito.Mockito.mock(PhotoLabelService.class));
         assertEquals(0, search.search("monsoon").collections().size());
 
         collection.setDescription("Rain and Monsoon afternoons");
@@ -189,7 +189,7 @@ class PhotoToolsTest {
 
     @Test
     void aCollectionThatCannotBeReachedIsNeverNamedAnywhere() {
-        PhotoSearchService search = new PhotoSearchService(photos);
+        PhotoSearchService search = new PhotoSearchService(photos, org.mockito.Mockito.mock(PhotoLabelService.class));
         assertEquals(1, search.search("family").collections().size());
 
         collection.setFolder(collection.getFolder() + "-away");
@@ -206,7 +206,7 @@ class PhotoToolsTest {
 
     @Test
     void knoxShowsMatchingAlbumsWithoutNamingThemInItsReply() {
-        PhotoAssistant knox = new PhotoAssistant(photos, new PhotoSearchService(photos));
+        PhotoAssistant knox = new PhotoAssistant(photos, new PhotoSearchService(photos, org.mockito.Mockito.mock(PhotoLabelService.class)));
 
         var found = knox.answer(ask(false, "himalaya", "manali"));
         assertEquals("PHOTOS", found.action());

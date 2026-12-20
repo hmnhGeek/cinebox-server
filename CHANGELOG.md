@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- People and tags on photo albums, stored in CineBox and imported from an optional cinebox.json in each album. Search and Knox find albums by them.
 - Unless a message names photos or movies, Knox searches both and returns whatever matches, with albums matched on this computer.
 - Knox reads photo and slideshow requests with the same AI step as movie requests. The model receives only the message; matching happens on this computer, so photo, album and photo collection names are never sent.
 - Photo search also matches collection descriptions.
