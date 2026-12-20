@@ -200,6 +200,45 @@ class PhotoToolsTest {
         assertTrue(new PhotoThumbnailService(photos).statuses().isEmpty());
     }
 
+    private static PhotoAsk ask(boolean slideshow, String... terms) {
+        return new PhotoAsk(List.of(terms), slideshow, false, false, "", null, "");
+    }
+
+    @Test
+    void knoxShowsMatchingAlbumsWithoutNamingThemInItsReply() {
+        PhotoAssistant knox = new PhotoAssistant(photos, new PhotoSearchService(photos));
+
+        var found = knox.answer(ask(false, "himalaya", "manali"));
+        assertEquals("PHOTOS", found.action());
+        assertEquals("Manali", found.photos().get(0).title());
+        assertFalse(found.reply().toLowerCase().contains("manali"), "names stay on the cards");
+
+        var show = knox.answer(new PhotoAsk(List.of("manali"), true, false, false, "storm-rising", 8, "Here we go."));
+        assertTrue(show.slideshow().start(), "one album starts at once");
+        assertEquals("storm-rising", show.slideshow().music());
+        assertEquals(8, show.slideshow().seconds());
+        assertEquals("Here we go.", show.reply());
+
+        var odd = knox.answer(new PhotoAsk(List.of("manali"), true, false, false, "loud", 99, ""));
+        assertEquals("", odd.slideshow().music(), "unknown choices are ignored");
+        assertNull(odd.slideshow().seconds());
+
+        assertTrue(knox.answer(ask(true, "family")).photos().stream().allMatch(c -> c.slideshow()),
+                "a collection becomes its albums");
+        assertEquals(1, knox.answer(new PhotoAsk(List.of(), true, true, false, "", null, "")).photos().size());
+        assertTrue(knox.answer(new PhotoAsk(List.of(), false, false, true, "", null, "")).reply().startsWith("You have "));
+
+        var missed = knox.answer(ask(true, "nothing-like-this"));
+        assertNull(missed.slideshow(), "nothing starts by itself on a miss");
+        assertFalse(missed.photos().isEmpty());
+
+        collection.setFolder(collection.getFolder() + "-away");
+        for (PhotoAsk any : List.of(ask(false, "manali"), ask(true), ask(false),
+                new PhotoAsk(List.of(), false, true, true, "", null, ""))) {
+            assertTrue(knox.answer(any).photos().isEmpty());
+        }
+    }
+
     // ---- preferences ----
 
     @Test

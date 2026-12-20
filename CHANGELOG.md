@@ -5,6 +5,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- Unless a message names photos or movies, Knox searches both and returns whatever matches, with albums matched on this computer.
+- Knox reads photo and slideshow requests with the same AI step as movie requests. The model receives only the message; matching happens on this computer, so photo, album and photo collection names are never sent.
 - Photo search also matches collection descriptions.
 - Photo collections can have an optional description (up to 200 characters, so the whole text fits on the collection banner), set when creating a collection or later from the pencil on its card. It is stored in a new optional column of the photo collections table (added automatically; movie data is untouched), included in the collection list and in browse, and "PUT /api/v1/photos/collections/{id}" now accepts it (left out keeps the current one, empty removes it).
 - Photos integration: `GET /api/v1/photos/statistics` (photos, albums, collections and size on disk, reused for a minute), `GET /api/v1/photos/search?q=` (collections, albums and photos by name only, capped in time and size), a thumbnail task (`GET /thumbnails`, `POST` and `DELETE /collections/{id}/thumbnails`, one collection at a time, writes only into the hidden cache folder), and photo preferences (`GET` and `PUT /settings`, stored as extra `photos.*` rows in the existing settings table, so no schema change). Knox now answers photo questions by saying it cannot see photos and pointing to search; no photo names or paths reach the AI provider. The photo endpoints have OpenAPI descriptions.
