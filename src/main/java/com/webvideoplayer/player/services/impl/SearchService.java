@@ -31,6 +31,7 @@ public class SearchService {
     private static final int MAX_SUGGESTION_LIMIT = 12;
     private static final int MAX_ACTOR_SUGGESTIONS = 4;
 
+    private final ActorDirectory actorDirectory;
     private final MediaItemRepository mediaItemRepository;
     private final CollectionService collectionService;
 
@@ -53,22 +54,13 @@ public class SearchService {
 
         List<String> collectionIds = getAvailableCollectionIds();
 
-        if (collectionIds.isEmpty()) {
-            return new SearchSuggestionsResponse(
-                    normalizedQuery,
-                    List.of(),
-                    List.of(),
-                    false
-            );
-        }
-
-        // Find matching actors.
-        Page<Person> actorPage =
-                mediaItemRepository.searchDistinctActorsByNameInCollections(
-                        normalizedQuery,
-                        collectionIds,
-                        PageRequest.of(0, MAX_ACTOR_SUGGESTIONS)
-                );
+        // Find matching actors, including those known only from photo albums.
+        Page<Person> actorPage = actorDirectory.find(
+                normalizedQuery,
+                collectionIds,
+                false,
+                PageRequest.of(0, MAX_ACTOR_SUGGESTIONS)
+        );
 
         List<ActorBrowseDTO> actors = actorPage.getContent()
                 .stream()
@@ -82,11 +74,13 @@ public class SearchService {
                 .toList();
 
         // Find matching videos using the existing search query.
-        Page<MediaItem> videoPage = mediaItemRepository.searchVideos(
-                normalizedQuery,
-                collectionIds,
-                PageRequest.of(0, limit + 1)
-        );
+        Page<MediaItem> videoPage = collectionIds.isEmpty()
+                ? Page.empty()
+                : mediaItemRepository.searchVideos(
+                        normalizedQuery,
+                        collectionIds,
+                        PageRequest.of(0, limit + 1)
+                );
 
         boolean hasMore = videoPage.getContent().size() > limit;
 

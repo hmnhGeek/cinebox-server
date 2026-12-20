@@ -79,8 +79,9 @@ public final class AssistantDtos {
 
     /**
      * @param action     NONE, PLAY (open {@code playTarget} now),
-     *                   CLARIFY (ask the user to pick from {@code options})
-     *                   or IMPORT_CONFIRM (show {@code importPlan})
+     *                   CLARIFY (ask the user to pick from {@code options}),
+     *                   IMPORT_CONFIRM (show {@code importPlan})
+     *                   or PHOTOS (show {@code photos})
      */
     public record ChatResponse(
             String reply,
@@ -88,8 +89,19 @@ public final class AssistantDtos {
             String action,
             ChatResult playTarget,
             List<ActorOption> options,
-            ImportPlan importPlan
+            ImportPlan importPlan,
+            List<PhotoCard> photos,
+            SlideshowRequest slideshow
     ) {
+
+        public ChatResponse(String reply, List<ChatResult> results, String action, ChatResult playTarget,
+                            List<ActorOption> options, ImportPlan importPlan) {
+            this(reply, results, action, playTarget, options, importPlan, List.of(), null);
+        }
+
+        public static ChatResponse photos(String reply, List<PhotoCard> cards, SlideshowRequest slideshow) {
+            return new ChatResponse(reply, List.of(), "PHOTOS", null, List.of(), null, cards, slideshow);
+        }
 
         public ChatResponse(String reply, List<ChatResult> results) {
             this(reply, results, "NONE", null, List.of(), null);
@@ -109,6 +121,31 @@ public final class AssistantDtos {
                     reply, List.of(), "CLARIFY", null, options, null
             );
         }
+    }
+
+    /**
+     * A photo collection or album offered in the chat.
+     *
+     * @param kind      COLLECTION or ALBUM
+     * @param slideshow whether this folder has photos of its own to play
+     */
+    public record PhotoCard(
+            String kind,
+            String title,
+            String meta,
+            String collectionId,
+            String path,
+            com.webvideoplayer.player.photos.PhotoDtos.CoverDTO cover,
+            boolean slideshow
+    ) {
+    }
+
+    /**
+     * @param start   whether there is only one album to play, so it can start at once
+     * @param music   a track id, "off", or empty for the saved choice
+     * @param seconds seconds per photo, or null for the saved choice
+     */
+    public record SlideshowRequest(boolean start, String music, Integer seconds) {
     }
 
     public record StatusResponse(boolean enabled) {

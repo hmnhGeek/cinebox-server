@@ -30,6 +30,11 @@ public class PersonProfileController {
         return personProfileService.updateProfile(personId, request);
     }
 
+    @DeleteMapping
+    public PersonProfileDTO removeProfile(@PathVariable String personId) {
+        return personProfileService.removeProfile(personId);
+    }
+
     @PutMapping(value = "/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public PersonProfileDTO uploadProfileImage(
             @PathVariable String personId,
@@ -42,6 +47,20 @@ public class PersonProfileController {
             @PathVariable String personId,
             @RequestParam("file") MultipartFile file) {
         return personProfileService.uploadImage(personId, "hero", file);
+    }
+
+    /** Where a photo is: its collection, album and image id. */
+    public record AlbumPhoto(String collectionId, String path, String imageId) {
+    }
+
+    @PutMapping("/{imageType:image|hero-image}/from-album")
+    public PersonProfileDTO chooseFromAlbum(
+            @PathVariable String personId,
+            @PathVariable String imageType,
+            @RequestBody AlbumPhoto photo) {
+        return personProfileService.chooseFromAlbum(
+                personId, "image".equals(imageType) ? "profile" : "hero",
+                photo.collectionId(), photo.path(), photo.imageId());
     }
 
     @GetMapping("/image")

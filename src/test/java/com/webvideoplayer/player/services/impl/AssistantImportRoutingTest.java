@@ -34,6 +34,7 @@ class AssistantImportRoutingTest {
     AssistantService service = new AssistantService(
             llm,
             importer,
+            mock(com.webvideoplayer.player.photos.PhotoAssistant.class),
             mock(MediaItemRepository.class),
             collections,
             mock(PersonRepository.class),

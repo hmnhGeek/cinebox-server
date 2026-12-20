@@ -4,6 +4,7 @@ import com.webvideoplayer.player.dto.PersonProfileDTO;
 import com.webvideoplayer.player.dto.UpdatePersonProfileRequest;
 import com.webvideoplayer.player.entities.Person;
 import com.webvideoplayer.player.entities.PersonProfile;
+import com.webvideoplayer.player.photos.PhotoService;
 import com.webvideoplayer.player.repositories.PersonProfileRepository;
 import com.webvideoplayer.player.repositories.PersonRepository;
 import jakarta.persistence.EntityManager;
@@ -22,6 +23,7 @@ public class PersonProfileService {
     private final PersonProfileRepository personProfileRepository;
     private final PersonProfileStorageService storageService;
     private final EntityManager entityManager;
+    private final PhotoService photos;
 
     @Transactional(readOnly = true)
     public PersonProfileDTO getProfile(String personId) {
@@ -80,6 +82,40 @@ public class PersonProfileService {
         }
 
         // No repository.save() is needed for this managed entity.
+        return toDTO(person, profile);
+    }
+
+    /**
+     * Copies a photo from an album into the actor's profile, where it is stored
+     * like an upload. The photo in the album is only read.
+     */
+    @Transactional
+    public PersonProfileDTO chooseFromAlbum(String personId, String imageType,
+                                            String collectionId, String path, String imageId) {
+        if (collectionId == null || imageId == null || imageId.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a photo");
+        }
+        return uploadImage(personId, imageType, AlbumImage.of(photos, collectionId, path, imageId));
+    }
+
+    /**
+     * Clears the portrait, banner and biography. The actor stays, with their
+     * movies and albums.
+     */
+    @Transactional
+    public PersonProfileDTO removeProfile(String personId) {
+        Person person = getPerson(personId);
+        PersonProfile profile = personProfileRepository.findById(personId).orElse(null);
+        if (profile == null) {
+            return toDTO(person, null);
+        }
+        // Files first: if the storage is unavailable, the record is left as it was.
+        if (profile.getProfileImagePath() != null || profile.getHeroImagePath() != null) {
+            storageService.remove(personId);
+        }
+        profile.setProfileImagePath(null);
+        profile.setHeroImagePath(null);
+        profile.setBiography(null);
         return toDTO(person, profile);
     }
 

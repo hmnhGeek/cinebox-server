@@ -10,12 +10,15 @@ import com.webvideoplayer.player.dto.AssistantDtos.ChatResponse;
 import com.webvideoplayer.player.dto.AssistantDtos.ChatResult;
 import com.webvideoplayer.player.dto.AssistantDtos.ChatTurn;
 import com.webvideoplayer.player.dto.AssistantDtos.ImportConfirmRequest;
+import com.webvideoplayer.player.dto.AssistantDtos.PhotoCard;
 import com.webvideoplayer.player.dto.GenreDTO;
 import com.webvideoplayer.player.dto.TagDTO;
 import com.webvideoplayer.player.dto.VideoMetadata;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.entities.Person;
+import com.webvideoplayer.player.photos.PhotoAsk;
+import com.webvideoplayer.player.photos.PhotoAssistant;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
 import com.webvideoplayer.player.repositories.PersonRepository;
 import com.webvideoplayer.player.utils.MediaFilePathResolver;
@@ -32,6 +35,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
@@ -39,6 +43,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Natural-language library assistant.
@@ -92,7 +97,11 @@ public class AssistantService {
 
             Reply with ONE JSON object and nothing else:
             {
-              "action": "search", "play", "identify", "import" or "chat",
+              "action": "search", "play", "identify", "import", "photos" \
+            or "chat",
+              "names": [],
+              "photo": {"terms": [], "slideshow": false, "surprise": false, \
+            "count": false, "music": "", "seconds": null, "reply": ""},
               "actorName": "",
               "collectionName": "",
               "movieTitle": "",
@@ -135,7 +144,54 @@ public class AssistantService {
             talk, thanks, opinions, questions about you, general questions \
             or anything that is not a request to find, play, identify or \
             import a movie. Leave the other fields empty.
+            - Use "photos" when the user wants to see, find, count or play \
+            their OWN photos, pictures, albums or slideshows, however they \
+            word it (for example "take me back to our Goa trip", "what did \
+            we shoot at the wedding?", "put on something nostalgic from my \
+            pictures"), including follow-ups to an earlier photo request \
+            such as "now play it". A movie or actor whose name mentions \
+            photos or pictures is still a movie request, and general talk \
+            about photography is "chat". Then fill "photo":
+              "terms": up to 5 short words likely to be in the name of the \
+            album or folder they mean: the place, event, person or year \
+            they mention, plus common other spellings or synonyms. Never \
+            words like photo, album, trip or memories. Empty if they name \
+            nothing in particular.
+              "slideshow": true when they want it played or a slideshow.
+              "surprise": true when they leave the choice to you.
+              "count": true when they ask how many there are.
+              "music": only if they ask for a kind of music: "soft-dawn" \
+            (soft), "velvet-evening" (smooth), "moonlit-piano" (gentle \
+            piano), "storm-rising" (dramatic, energetic), "golden-hour" \
+            (cinematic, warm), "rainy-window" (rain), "ocean-drift" \
+            (sea, waves), "candlelight" (romantic strings), \
+            "first-dance" (wedding, waltz), "sunday-stroll" (light, \
+            happy), "picnic" (cheerful, playful), "old-cinema" \
+            (vintage), "music-box" (childhood), "starfield" (space, \
+            night), "snowfall" (winter), "midnight-lounge" (late-night \
+            jazz), "silk" (slow, sultry), "lemonade" (sunny, summer), \
+            "confetti" (party, birthday) or "off" (silent). Else empty.
+              "seconds": 3 for a fast slideshow, 8 for a slow one, 5 for \
+            normal speed, only if they say so. Else null.
+              "reply": one short, warm sentence in your voice leading into \
+            what will be shown. You cannot see their photos, so describe \
+            nothing in them, promise nothing is there, and give no numbers.
+            For every other action leave "photo" empty.
+            - "names": every place, event, person, year or subject named \
+            in the request, up to 3 (empty if none, for example in a \
+            greeting). Fill it whatever the action; CineBox matches these \
+            against album names.
             """;
+
+    private static final Pattern PHOTO_WORDS = Pattern.compile(
+            "\\b(?:photos?|photographs?|pictures?|pics?|images?|albums?|slide ?shows?)\\b",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern MOVIE_WORDS = Pattern.compile(
+            "\\b(?:movies?|videos?|films?)\\b", Pattern.CASE_INSENSITIVE);
+
+    private static final String NO_MATCH_REPLY =
+            "I couldn't find anything in your library that matches that. "
+                    + "Try a genre, an actor's name or a movie you already have.";
 
     private static final String CHAT_PROMPT = """
             You are Knox, the resident film companion of CineBox, the \
@@ -155,6 +211,11 @@ public class AssistantService {
             never invent titles they own, and never say you know their \
             library.
             - Never claim you played, moved, saved or changed anything.
+            - The user also keeps photo collections in CineBox. You \
+            cannot see their photos, albums or file names. You can find \
+            albums by name, count them, pick one as a surprise and start \
+            slideshows with a mood of music, whenever they ask. Never \
+            invent photos or albums.
             - When it fits, you can mention what you can do for them: \
             find movies in their library by mood, genre or actor, find \
             movies similar to one they own, work out a movie from a vague \
@@ -213,6 +274,7 @@ public class AssistantService {
 
     private final LlmProvider llmProvider;
     private final MovieImportService movieImportService;
+    private final PhotoAssistant photoAssistant;
     private final MediaItemRepository mediaItemRepository;
     private final CollectionService collectionService;
     private final PersonRepository personRepository;
@@ -301,91 +363,151 @@ public class AssistantService {
         try {
             SearchPlan plan = planSearch(message, history, collections);
 
-            // Chatting works even when no collection is reachable.
-            if (plan.isChat()) {
-                return converse(message, history);
+            // Only the user's own words narrow the search to one side.
+            boolean saysPhotos = PHOTO_WORDS.matcher(message).find();
+            boolean saysMovies = MOVIE_WORDS.matcher(message).find();
+            boolean moviesOnly = saysMovies && !saysPhotos;
+            boolean photosOnly = saysPhotos && !saysMovies && plan.photo() != null;
+
+            // Something is named: search for it rather than just chat or look only at photos.
+            boolean photoCount = plan.photo() != null && plan.photo().count();
+            if (!photosOnly && !photoCount && !plan.names().isEmpty()
+                    && (plan.photo() != null || plan.isChat())) {
+                plan = plan.asSearch();
             }
 
-            if (plan.isImport()) {
-                String path = messageScan.path() != null
-                        ? messageScan.path()
-                        : pathFromHistory(request.history());
-
-                if (path == null) {
-                    return new ChatResponse(
-                            "Tell me where the movie file is, for example "
-                                    + "D:\\Downloads\\Movie.mkv, and which "
-                                    + "collection to put it in.",
-                            List.of()
-                    );
-                }
-
-                return movieImportService.prepare(
-                        path,
-                        collections,
-                        plan.collectionName(),
-                        plan.movieTitle(),
-                        plan.movieYear()
-                );
+            // Answered from this computer: no photo or album name goes to the provider.
+            if (plan.photo() != null) {
+                return photoAssistant.answer(plan.photo());
             }
 
-            if (collectionIds.isEmpty()) {
-                return noCollectionsResponse();
-            }
+            ChatResponse response = respond(plan, message, history, collections,
+                    collectionIds, messageScan, request);
 
-            if (plan.isPlay()) {
-                return handlePlayRequest(plan.actorName(), collectionIds);
-            }
-
-            if (plan.identify()) {
-                return handleIdentifyRequest(
-                        message, history, plan, collectionIds
-                );
-            }
-
-            Map<String, MediaItem> candidates = new LinkedHashMap<>();
-            Set<String> referenceIds = new LinkedHashSet<>();
-            List<VideoMetadata> references = new ArrayList<>();
-
-            collectFromTerms(plan.searchTerms(), collectionIds, candidates);
-            collectSimilar(
-                    plan.similarTo(),
-                    collectionIds,
-                    candidates,
-                    referenceIds,
-                    references
-            );
-
-            referenceIds.forEach(candidates::remove);
-
-            if (candidates.isEmpty()) {
-                return new ChatResponse(
-                        "I couldn't find anything in your library that "
-                                + "matches that. Try a genre, an actor's "
-                                + "name or a movie you already have.",
-                        List.of()
-                );
-            }
-
-            List<MediaItem> limited = candidates.values()
-                    .stream()
-                    .limit(MAX_CANDIDATES)
-                    .toList();
-
-            List<VideoMetadata> candidateMetadata =
-                    collectionService.mapToVideoMetadata(limited);
-
-            return rank(
-                    message,
-                    history,
-                    references,
-                    candidateMetadata,
-                    RankMode.RECOMMEND
-            );
+            return moviesOnly || plan.isPlay() || plan.isImport()
+                    ? response
+                    : withPhotos(response, Stream.concat(plan.names().stream(), plan.searchTerms().stream())
+                            .map(term -> term.toLowerCase(Locale.ROOT))
+                            .distinct()
+                            .toList());
 
         } catch (LlmProviderException e) {
             throw toHttpError(e);
         }
+    }
+
+    /** Adds the albums matching the same words as the movie search. */
+    private ChatResponse withPhotos(ChatResponse response, List<String> terms) {
+        if (terms.isEmpty()) {
+            return response;
+        }
+
+        List<PhotoCard> cards;
+        try {
+            cards = photoAssistant.alsoMatching(terms);
+        } catch (RuntimeException e) {
+            // A photo problem must never cost the user their movie answer.
+            log.warn("Photo matches were skipped: {}", e.getClass().getSimpleName());
+            return response;
+        }
+        if (cards.isEmpty()) {
+            return response;
+        }
+
+        if (response.results().isEmpty()) {
+            return ChatResponse.photos("Here's what I found in your photos.", cards, null);
+        }
+
+        return new ChatResponse(response.reply(), response.results(), response.action(), response.playTarget(),
+                response.options(), response.importPlan(), cards, null);
+    }
+
+    private ChatResponse respond(
+            SearchPlan plan,
+            String message,
+            List<LlmMessage> history,
+            List<Collection> collections,
+            List<String> collectionIds,
+            PathScan messageScan,
+            ChatRequest request
+    ) {
+
+        // Chatting works even when no collection is reachable.
+        if (plan.isChat()) {
+            return converse(message, history);
+        }
+
+        if (plan.isImport()) {
+            String path = messageScan.path() != null
+                    ? messageScan.path()
+                    : pathFromHistory(request.history());
+
+            if (path == null) {
+                return new ChatResponse(
+                        "Tell me where the movie file is, for example "
+                                + "D:\\Downloads\\Movie.mkv, and which "
+                                + "collection to put it in.",
+                        List.of()
+                );
+            }
+
+            return movieImportService.prepare(
+                    path,
+                    collections,
+                    plan.collectionName(),
+                    plan.movieTitle(),
+                    plan.movieYear()
+            );
+        }
+
+        if (collectionIds.isEmpty()) {
+            return noCollectionsResponse();
+        }
+
+        if (plan.isPlay()) {
+            return handlePlayRequest(plan.actorName(), collectionIds);
+        }
+
+        if (plan.identify()) {
+            return handleIdentifyRequest(
+                    message, history, plan, collectionIds
+            );
+        }
+
+        Map<String, MediaItem> candidates = new LinkedHashMap<>();
+        Set<String> referenceIds = new LinkedHashSet<>();
+        List<VideoMetadata> references = new ArrayList<>();
+
+        collectFromTerms(plan.searchTerms(), collectionIds, candidates);
+        collectSimilar(
+                plan.similarTo(),
+                collectionIds,
+                candidates,
+                referenceIds,
+                references
+        );
+
+        referenceIds.forEach(candidates::remove);
+
+        if (candidates.isEmpty()) {
+            return new ChatResponse(NO_MATCH_REPLY, List.of());
+        }
+
+        List<MediaItem> limited = candidates.values()
+                .stream()
+                .limit(MAX_CANDIDATES)
+                .toList();
+
+        List<VideoMetadata> candidateMetadata =
+                collectionService.mapToVideoMetadata(limited);
+
+        return rank(
+                message,
+                history,
+                references,
+                candidateMetadata,
+                RankMode.RECOMMEND
+        );
     }
 
     private ChatResponse noCollectionsResponse() {
@@ -476,7 +598,18 @@ public class AssistantService {
                         : ""
         );
 
+        PhotoAsk photo = "photos".equalsIgnoreCase(
+                json.get("action") instanceof String action5
+                        ? action5.trim()
+                        : ""
+        ) ? photoAsk(json.get("photo")) : null;
+
+        List<String> names = cleanList(json.get("names"), 3, 60);
+        List<String> searchTerms = cleanList(json.get("searchTerms"), MAX_SEARCH_TERMS, 60);
+
         return new SearchPlan(
+                photo,
+                names,
                 chat,
                 play,
                 isImport,
@@ -490,8 +623,23 @@ public class AssistantService {
                 identify,
                 cleanKeywords(json.get("plotKeywords")),
                 actorName,
-                cleanList(json.get("searchTerms"), MAX_SEARCH_TERMS, 60),
+                searchTerms,
                 cleanList(json.get("similarTo"), MAX_REFERENCES, 120)
+        );
+    }
+
+    /** The model's reading of a photo request; every value is checked again when it is used. */
+    private PhotoAsk photoAsk(Object value) {
+        Map<?, ?> photo = value instanceof Map<?, ?> map ? map : Map.of();
+
+        return new PhotoAsk(
+                cleanList(photo.get("terms"), PhotoAsk.MAX_TERMS, 60),
+                Boolean.TRUE.equals(photo.get("slideshow")),
+                Boolean.TRUE.equals(photo.get("surprise")),
+                Boolean.TRUE.equals(photo.get("count")),
+                photo.get("music") instanceof String music ? music.trim() : "",
+                photo.get("seconds") instanceof Number seconds ? seconds.intValue() : null,
+                photo.get("reply") instanceof String reply ? truncate(reply.trim(), 160) : ""
         );
     }
 
@@ -1235,6 +1383,8 @@ public class AssistantService {
     }
 
     private record SearchPlan(
+            PhotoAsk photo,
+            List<String> names,
             boolean chat,
             boolean play,
             boolean isImport,
@@ -1247,6 +1397,12 @@ public class AssistantService {
             List<String> searchTerms,
             List<String> similarTo
     ) {
+
+        /** The same request treated as a search for what it names. */
+        SearchPlan asSearch() {
+            return new SearchPlan(null, names, false, false, false, "", "", null, false, List.of(), "",
+                    searchTerms.isEmpty() ? names : searchTerms, similarTo);
+        }
 
         /** Just talking, or nothing in the request is searchable. */
         boolean isChat() {
