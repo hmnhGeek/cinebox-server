@@ -4,6 +4,14 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 1.5.0 - 2026-12-20
+
+Adds photos: collections, albums, people and tags.
+
+### Documentation
+
+- Describe photos and `cinebox.json` in the README, and correct the photo settings description.
+
 ### Added
 - The people and tags of a single album, for its page.
 - An actor's profile (portrait, banner and biography) can be removed.
