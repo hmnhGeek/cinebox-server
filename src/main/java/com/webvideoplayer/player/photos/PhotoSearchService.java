@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 
 /**
- * Finds photo collections, albums and photos by name (collection name, folder name, file name).
+ * Finds photo collections, albums and photos by name (collection name or description, folder name, file name).
  * Only reads, and only looks at names, never inside a photo.
  *
  * <p>Walking a big photo library on every keystroke would be slow, so the names are kept in
@@ -165,7 +165,10 @@ public class PhotoSearchService {
                 refreshLater(root);
             }
 
-            if (collectionHits.size() < MAX_COLLECTIONS && collectionName.toLowerCase(Locale.ROOT).contains(needle)) {
+            String description = root.collection().getDescription();
+            boolean collectionMatches = collectionName.toLowerCase(Locale.ROOT).contains(needle)
+                    || (description != null && description.toLowerCase(Locale.ROOT).contains(needle));
+            if (collectionHits.size() < MAX_COLLECTIONS && collectionMatches) {
                 // The collection list already keeps its counts and covers, so reuse them.
                 for (CollectionDTO summary : photos.listCollections()) {
                     if (summary.id().equals(collectionId)) {

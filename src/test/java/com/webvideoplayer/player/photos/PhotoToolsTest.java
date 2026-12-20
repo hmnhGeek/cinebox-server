@@ -178,6 +178,28 @@ class PhotoToolsTest {
         assertEquals(2, search.search("snow").photos().size(), "a fresh read sees the new photo");
     }
 
+    @Test
+    void searchAlsoMatchesACollectionsDescription() {
+        PhotoSearchService search = new PhotoSearchService(photos);
+        assertEquals(0, search.search("monsoon").collections().size());
+
+        collection.setDescription("Rain and Monsoon afternoons");
+        assertEquals(1, search.search("monsoon").collections().size());
+    }
+
+    @Test
+    void aCollectionThatCannotBeReachedIsNeverNamedAnywhere() {
+        PhotoSearchService search = new PhotoSearchService(photos);
+        assertEquals(1, search.search("family").collections().size());
+
+        collection.setFolder(collection.getFolder() + "-away");
+
+        assertTrue(photos.listCollections().isEmpty());
+        assertTrue(search.search("family").collections().isEmpty());
+        assertTrue(new PhotoStatisticsService(photos).statistics().perCollection().isEmpty());
+        assertTrue(new PhotoThumbnailService(photos).statuses().isEmpty());
+    }
+
     // ---- preferences ----
 
     @Test

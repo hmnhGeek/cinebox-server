@@ -559,7 +559,8 @@ public class PhotoService {
         try {
             return Paths.get(collection.getFolder()).toRealPath();
         } catch (IOException | RuntimeException ex) {
-            throw notFound("This photo folder is not available");
+            // Answered exactly like a collection that does not exist, so nothing hints at it.
+            throw notFound("Collection not found");
         }
     }
 
