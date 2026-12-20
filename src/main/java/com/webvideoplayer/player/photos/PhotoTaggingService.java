@@ -6,6 +6,8 @@ import com.webvideoplayer.player.photos.PhotoDtos.CoverDTO;
 import com.webvideoplayer.player.photos.PhotoLabelDtos.AlbumLabels;
 import com.webvideoplayer.player.photos.PhotoLabelDtos.CollectionLabels;
 import com.webvideoplayer.player.photos.PhotoLabelDtos.LabelRequest;
+import com.webvideoplayer.player.photos.PhotoLabelDtos.NamedPerson;
+import com.webvideoplayer.player.photos.PhotoLabelDtos.OneAlbum;
 import com.webvideoplayer.player.photos.PhotoLabelDtos.PersonAlbum;
 import com.webvideoplayer.player.photos.PhotoLabelDtos.Suggestion;
 import com.webvideoplayer.player.photos.PhotoLabelDtos.UnknownName;
@@ -80,6 +82,29 @@ public class PhotoTaggingService {
                 unknown.values().stream().sorted(Comparator.comparingInt(UnknownName::albums).reversed()).toList(),
                 actors.stream().map(Person::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList(),
                 List.copyOf(tags));
+    }
+
+    /** The people and tags on one album; nothing for a folder that holds no photos. */
+    public OneAlbum album(String collectionId, String path) {
+        PhotoService.Root root = root(collectionId);
+        List<NamedPerson> named = new ArrayList<>();
+        List<String> tags = new ArrayList<>();
+        if (albums(root).stream().noneMatch(f -> f.path().equals(path))) {
+            return new OneAlbum(named, tags);
+        }
+        for (PhotoLabel label : byAlbum(collectionId).getOrDefault(path, List.of())) {
+            if (PhotoLabelService.TAG.equals(label.getKind())) {
+                tags.add(label.getLabel());
+                continue;
+            }
+            Person person = label.getPersonId() == null ? null
+                    : people.findById(label.getPersonId()).orElse(null);
+            if (person == null) {
+                person = people.findByNormalizedName(label.getLabelKey()).orElse(null);
+            }
+            named.add(new NamedPerson(label.getLabel(), person == null ? null : person.getId()));
+        }
+        return new OneAlbum(named, tags);
     }
 
     /** Actors whose name appears in an album's folder or file names and is not on it yet. */

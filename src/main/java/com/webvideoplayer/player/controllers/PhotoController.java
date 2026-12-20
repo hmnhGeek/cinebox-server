@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.webvideoplayer.player.photos.PhotoLabelDtos.OneAlbum;
 import com.webvideoplayer.player.photos.PhotoLabelDtos.CollectionLabels;
 import com.webvideoplayer.player.photos.PhotoLabelDtos.LabelRequest;
 import com.webvideoplayer.player.photos.PhotoLabelDtos.NameDecision;
@@ -244,6 +245,12 @@ public class PhotoController {
                     + "Returns 404 when the folder cannot be reached.")
     public CollectionLabels labels(@PathVariable String id) {
         return taggingService.collection(id);
+    }
+
+    @GetMapping("/collections/{id}/album-labels")
+    @Operation(summary = "The people and tags on one album")
+    public OneAlbum albumLabels(@PathVariable String id, @RequestParam(defaultValue = "") String path) {
+        return taggingService.album(id, path);
     }
 
     @PostMapping("/collections/{id}/labels")

@@ -31,6 +31,14 @@ public final class PhotoLabelDtos {
     public record NameDecision(String name, boolean create) {
     }
 
+    /** {@code id} is null when the name is not an actor. */
+    public record NamedPerson(String name, String id) {
+    }
+
+    /** The people and tags on one album. */
+    public record OneAlbum(List<NamedPerson> people, List<String> tags) {
+    }
+
     public record PersonAlbum(String collectionId, String collectionName, String path, String name,
             int photoCount, CoverDTO cover) {
     }

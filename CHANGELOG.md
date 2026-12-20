@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- The people and tags of a single album, for its page.
 - An actor's profile (portrait, banner and biography) can be removed.
 - A folder listing, answered only on this computer, so collection paths can be picked.
 - Actors known only from photo albums are listed and searchable, and an actor's portrait or banner can be copied from a photo in their albums.
