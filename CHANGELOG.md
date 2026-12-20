@@ -4,6 +4,13 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- LAN mode: CineBox can be opened to other devices on the network while it runs. Each device must enter a random one-time code shown on the computer before it can reach anything, and wrong codes are limited. Turning LAN mode off disconnects and forgets every device.
+- Verified devices are listed with a readable name, address and last activity, and can be disconnected one at a time or all at once. Anything a disconnected device is streaming stops.
+
+### Changed
+- The server listens on this computer only. Other devices can no longer connect unless LAN mode is on.
+
 ## 1.5.0 - 2026-12-20
 
 Adds photos: collections, albums, people and tags.

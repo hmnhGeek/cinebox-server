@@ -129,7 +129,12 @@ Run individual test classes. `PlayerApplicationTests` starts the whole applicati
 
 ## Security notes
 
-- The server has no built-in sign-in. Run it on a network you trust and do not expose it to the internet.
+- The server listens on `127.0.0.1` only, so other devices cannot reach it until LAN mode is turned on. LAN mode is off at every start.
+- LAN mode is turned on from the tray menu of the Windows app, which shows the address to open and a random 6-digit code. A code works for one device and changes after 5 minutes. A device stays verified for up to 7 days, or until LAN mode is turned off or CineBox quits. Wrong codes are limited.
+- The same window lists the verified devices and can disconnect one or all of them. A disconnected device stops streaming and needs a new code to return.
+- There is no web endpoint for turning LAN mode on or reading the code. A server started from source therefore stays on this computer.
+- Requests from this computer are never asked for a code. A proxy running on it, such as `vite --host`, passes other devices off as this computer, so do not open one to the network.
+- There are no user accounts and LAN mode is plain HTTP. Use it on a network you trust and do not expose it to the internet.
 - Keep your database key file private. Without it the database cannot be opened.
 
 ## Contributing
