@@ -44,6 +44,20 @@ public class PersonProfileController {
         return personProfileService.uploadImage(personId, "hero", file);
     }
 
+    /** Where a photo is: its collection, album and image id. */
+    public record AlbumPhoto(String collectionId, String path, String imageId) {
+    }
+
+    @PutMapping("/{imageType:image|hero-image}/from-album")
+    public PersonProfileDTO chooseFromAlbum(
+            @PathVariable String personId,
+            @PathVariable String imageType,
+            @RequestBody AlbumPhoto photo) {
+        return personProfileService.chooseFromAlbum(
+                personId, "image".equals(imageType) ? "profile" : "hero",
+                photo.collectionId(), photo.path(), photo.imageId());
+    }
+
     @GetMapping("/image")
     public ResponseEntity<byte[]> getProfileImage(
             @PathVariable String personId) {

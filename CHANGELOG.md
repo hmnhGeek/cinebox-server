@@ -5,6 +5,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- A folder listing, answered only on this computer, so collection paths can be picked.
+- Actors known only from photo albums are listed and searchable, and an actor's portrait or banner can be copied from a photo in their albums.
 - People and tags on photo albums, stored in CineBox and imported from an optional cinebox.json in each album. Search and Knox find albums by them.
 - Unless a message names photos or movies, Knox searches both and returns whatever matches, with albums matched on this computer.
 - Knox reads photo and slideshow requests with the same AI step as movie requests. The model receives only the message; matching happens on this computer, so photo, album and photo collection names are never sent.

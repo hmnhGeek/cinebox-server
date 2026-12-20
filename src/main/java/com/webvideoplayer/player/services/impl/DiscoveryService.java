@@ -19,6 +19,7 @@ import java.util.List;
 @Transactional(readOnly = true)
 public class DiscoveryService {
 
+    private final ActorDirectory actorDirectory;
     private final MediaItemRepository mediaItemRepository;
     private final CollectionService collectionService;
 
@@ -41,46 +42,8 @@ public class DiscoveryService {
             boolean hasProfileImage,
             Pageable pageable
     ) {
-        List<String> collectionIds = getAvailableCollectionIds();
-
-        if (collectionIds.isEmpty()) {
-            return Page.empty(pageable);
-        }
-
-        boolean hasQuery = query != null && !query.isBlank();
-        String normalizedQuery = hasQuery ? query.trim() : null;
-
-        Page<Person> people;
-
-        if (hasProfileImage) {
-            if (hasQuery) {
-                people = mediaItemRepository
-                        .searchDistinctActorsWithProfileImageByNameInCollections(
-                                normalizedQuery,
-                                collectionIds,
-                                pageable
-                        );
-            } else {
-                people = mediaItemRepository
-                        .findDistinctActorsWithProfileImageInCollections(
-                                collectionIds,
-                                pageable
-                        );
-            }
-        } else if (hasQuery) {
-            people = mediaItemRepository
-                    .searchDistinctActorsByNameInCollections(
-                            normalizedQuery,
-                            collectionIds,
-                            pageable
-                    );
-        } else {
-            people = mediaItemRepository
-                    .findDistinctActorsInCollections(
-                            collectionIds,
-                            pageable
-                    );
-        }
+        Page<Person> people = actorDirectory.find(
+                query, getAvailableCollectionIds(), hasProfileImage, pageable);
 
         return people.map(person -> new ActorBrowseDTO(
                 person.getId(),

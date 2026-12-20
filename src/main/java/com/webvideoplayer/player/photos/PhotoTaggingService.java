@@ -183,6 +183,36 @@ public class PhotoTaggingService {
         return collection(collectionId);
     }
 
+    /** Actors named on an album that exists in a reachable collection. */
+    public Set<String> actorIds() {
+        Map<String, String> byName = new LinkedHashMap<>();
+        Set<String> known = new HashSet<>();
+        people.findAll().forEach(p -> {
+            byName.put(p.getNormalizedName(), p.getId());
+            known.add(p.getId());
+        });
+
+        Set<String> out = new HashSet<>();
+        for (PhotoService.Root root : photos.availableRoots()) {
+            List<PhotoLabel> named = labels.of(root.collection().getId()).stream()
+                    .filter(l -> PhotoLabelService.PERSON.equals(l.getKind()))
+                    .toList();
+            if (named.isEmpty()) {
+                continue;
+            }
+            Set<String> present = new HashSet<>();
+            albums(root).forEach(folder -> present.add(folder.path()));
+            for (PhotoLabel label : named) {
+                String id = label.getPersonId() != null && known.contains(label.getPersonId())
+                        ? label.getPersonId() : byName.get(label.getLabelKey());
+                if (id != null && present.contains(label.getAlbumPath())) {
+                    out.add(id);
+                }
+            }
+        }
+        return out;
+    }
+
     /** The albums an actor is on, across every reachable collection. */
     public List<PersonAlbum> albumsOf(String personId) {
         Person person = people.findById(personId)
