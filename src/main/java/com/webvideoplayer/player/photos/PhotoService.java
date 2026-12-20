@@ -102,7 +102,7 @@ public class PhotoService {
      */
     static final long REFRESH_AFTER_MILLIS = 5_000;
 
-    private record Counted(String name, String folder, long at, CollectionDTO summary) {
+    private record Counted(String name, String description, String folder, long at, CollectionDTO summary) {
     }
 
     private final java.util.concurrent.ConcurrentHashMap<String, Counted> counted =
@@ -124,7 +124,7 @@ public class PhotoService {
             try {
                 counter.submit(() -> {
                     try {
-                        browsed.put(key, new Browsed(collection.getName(), System.currentTimeMillis(),
+                        browsed.put(key, new Browsed(collection.getName(), collection.getDescription(), System.currentTimeMillis(),
                                 computeBrowse(collection, "")));
                     } catch (RuntimeException ex) {
                         // Counted on the first visit instead.
@@ -168,7 +168,8 @@ public class PhotoService {
     }
 
     private void store(PhotoCollection collection, CollectionDTO summary) {
-        counted.put(collection.getId(), new Counted(collection.getName(), collection.getFolder(),
+        counted.put(collection.getId(), new Counted(collection.getName(), collection.getDescription(),
+                collection.getFolder(),
                 System.currentTimeMillis(), summary));
     }
 
@@ -191,9 +192,10 @@ public class PhotoService {
                 store(collection, shown);
             } else {
                 CollectionDTO old = known.summary;
-                shown = java.util.Objects.equals(known.name, collection.getName()) ? old
+                shown = java.util.Objects.equals(known.name, collection.getName())
+                        && java.util.Objects.equals(known.description, collection.getDescription()) ? old
                         : new CollectionDTO(old.id(), collection.getName(), old.folder(), old.available(),
-                                old.albumCount(), old.photoCount(), old.covers());
+                                collection.getDescription(), old.albumCount(), old.photoCount(), old.covers());
                 if (now - known.at > REFRESH_AFTER_MILLIS) {
                     refreshLater(collection);
                 }
@@ -212,22 +214,26 @@ public class PhotoService {
      * A collection is one folder on disk, anywhere. Its sub-folders are found automatically
      * as albums every time it is opened, so there is nothing to sync.
      */
-    public CollectionDTO createCollection(String name, String folder) {
+    public CollectionDTO createCollection(String name, String folder, String description) {
         Path path = existingFolder(folder);
         String stored = path.toString();
         if (collections.existsByFolder(stored)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "That folder is already a collection");
         }
         String label = name == null || name.isBlank() ? folderName(path) : cleanName(name);
-        PhotoCollection saved = collections.save(new PhotoCollection(null, label, stored));
+        PhotoCollection saved = collections.save(new PhotoCollection(null, label, stored, cleanDescription(description)));
         CollectionDTO created = summary(saved);
         store(saved, created); // already counted, so the list shows it without counting again
         return created;
     }
 
-    public CollectionDTO renameCollection(String id, String name) {
+    /** Changes the name and, when one is given, the description. The folder is never touched. */
+    public CollectionDTO renameCollection(String id, String name, String description) {
         PhotoCollection collection = collection(id);
         collection.setName(cleanName(name));
+        if (description != null) {
+            collection.setDescription(cleanDescription(description));
+        }
         return summary(collections.save(collection));
     }
 
@@ -240,7 +246,7 @@ public class PhotoService {
     CollectionDTO summary(PhotoCollection collection) {
         if (collection.getFolder() == null || !Files.isDirectory(Paths.get(collection.getFolder()))) {
             return new CollectionDTO(collection.getId(), collection.getName(), collection.getFolder(),
-                    false, 0, 0, List.of());
+                    false, collection.getDescription(), 0, 0, List.of());
         }
         Path root = Paths.get(collection.getFolder());
         Scan top = scan(root);
@@ -262,7 +268,7 @@ public class PhotoService {
             perAlbum.add(covers(collection.getId(), root, "", top));
         }
         return new CollectionDTO(collection.getId(), collection.getName(), collection.getFolder(), true,
-                albums, photos, mixCovers(perAlbum));
+                collection.getDescription(), albums, photos, mixCovers(perAlbum));
     }
 
     /** One cover from each album in turn, so a collection shows a mix. */
@@ -280,7 +286,7 @@ public class PhotoService {
 
     // ---- browsing ----
 
-    private record Browsed(String name, long at, BrowseDTO result) {
+    private record Browsed(String name, String description, long at, BrowseDTO result) {
     }
 
     private final java.util.concurrent.ConcurrentHashMap<String, Browsed> browsed =
@@ -303,14 +309,22 @@ public class PhotoService {
             if (browsed.size() >= 300) {
                 browsed.clear(); // a long session of browsing: start over rather than grow
             }
-            browsed.put(key, new Browsed(collection.getName(), System.currentTimeMillis(), fresh));
+            browsed.put(key, new Browsed(collection.getName(), collection.getDescription(), System.currentTimeMillis(), fresh));
             return fresh;
+        }
+        if (!java.util.Objects.equals(known.description, collection.getDescription())) {
+            // Only the description changed: no need to count the folders again.
+            BrowseDTO old = known.result;
+            BrowseDTO edited = new BrowseDTO(old.collectionId(), old.collectionName(), collection.getDescription(),
+                    old.path(), old.name(), old.breadcrumb(), old.photoCount(), old.albums(), old.covers());
+            browsed.put(key, new Browsed(collection.getName(), collection.getDescription(), known.at, edited));
+            known = browsed.get(key);
         }
         if (System.currentTimeMillis() - known.at > REFRESH_AFTER_MILLIS && browsing.add(key)) {
             try {
                 counter.submit(() -> {
                     try {
-                        browsed.put(key, new Browsed(collection.getName(), System.currentTimeMillis(),
+                        browsed.put(key, new Browsed(collection.getName(), collection.getDescription(), System.currentTimeMillis(),
                                 computeBrowse(collection, path)));
                     } catch (RuntimeException ex) {
                         browsed.remove(key); // folder gone or unreadable: count again next time
@@ -360,7 +374,7 @@ public class PhotoService {
         if (!scan.images.isEmpty()) {
             perAlbum.add(covers(collection.getId(), root, rel));
         }
-        return new BrowseDTO(collection.getId(), collection.getName(), rel,
+        return new BrowseDTO(collection.getId(), collection.getName(), collection.getDescription(), rel,
                 rel.isEmpty() ? collection.getName() : dir.getFileName().toString(),
                 breadcrumb(rel), scan.images.size(), subs, mixCovers(perAlbum));
     }
@@ -567,6 +581,17 @@ public class PhotoService {
 
     private static String folderName(Path path) {
         return path.getFileName() == null ? path.toString() : path.getFileName().toString();
+    }
+
+    static final int MAX_DESCRIPTION = 200;
+
+    /** Trims it; empty means none. */
+    private static String cleanDescription(String description) {
+        String trimmed = description == null ? "" : description.trim();
+        if (trimmed.length() > MAX_DESCRIPTION) {
+            throw bad("That description is too long (at most " + MAX_DESCRIPTION + " characters)");
+        }
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static String cleanName(String name) {

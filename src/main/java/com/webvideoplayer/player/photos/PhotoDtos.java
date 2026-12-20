@@ -7,11 +7,15 @@ public final class PhotoDtos {
     private PhotoDtos() {
     }
 
-    public record NameRequest(String name) {
+    /**
+     * {@code description} is optional: leave it out to keep the current one, send an empty
+     * string to remove it.
+     */
+    public record NameRequest(String name, String description) {
     }
 
     /** {@code name} is optional and defaults to the folder's own name. */
-    public record CreateCollectionRequest(String name, String folder) {
+    public record CreateCollectionRequest(String name, String folder, String description) {
     }
 
     /** A photo that can be used as a cover: where it is and which file. */
@@ -24,6 +28,7 @@ public final class PhotoDtos {
             String name,
             String folder,
             boolean available,
+            String description,
             int albumCount,
             int photoCount,
             List<CoverDTO> covers) {
@@ -46,6 +51,7 @@ public final class PhotoDtos {
     public record BrowseDTO(
             String collectionId,
             String collectionName,
+            String collectionDescription,
             String path,
             String name,
             List<Crumb> breadcrumb,

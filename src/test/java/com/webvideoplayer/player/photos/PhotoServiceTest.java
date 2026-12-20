@@ -167,19 +167,38 @@ class PhotoServiceTest {
         Files.createDirectories(elsewhere.resolve("Day 1"));
         write(elsewhere.resolve("Day 1/a.jpg"), 100, 100, 1);
 
-        CollectionDTO created = service.createCollection(null, elsewhere.toString());
+        CollectionDTO created = service.createCollection(null, elsewhere.toString(), null);
         assertEquals(elsewhere.getFileName().toString(), created.name());
         assertTrue(created.available());
         assertEquals(1, created.albumCount());
         assertEquals(1, created.photoCount());
 
         var again = assertThrows(ResponseStatusException.class,
-                () -> service.createCollection("Other", elsewhere.toString()));
+                () -> service.createCollection("Other", elsewhere.toString(), null));
         assertEquals(409, again.getStatusCode().value());
 
-        assertThrows(ResponseStatusException.class, () -> service.createCollection("x", root.resolve("missing").toString()));
-        assertThrows(ResponseStatusException.class, () -> service.createCollection("x", " "));
-        assertThrows(ResponseStatusException.class, () -> service.createCollection("x".repeat(81), elsewhere.toString()));
+        assertThrows(ResponseStatusException.class, () -> service.createCollection("x", root.resolve("missing").toString(), null));
+        assertThrows(ResponseStatusException.class, () -> service.createCollection("x", " ", null));
+        assertThrows(ResponseStatusException.class, () -> service.createCollection("x".repeat(81), elsewhere.toString(), null));
+    }
+
+    @Test
+    void aDescriptionIsOptionalTrimmedLimitedAndShownEverywhere() throws IOException {
+        assertNull(service.listCollections().get(0).description());
+
+        service.renameCollection("col1", "Holidays", "  Summer in the hills  ");
+        assertEquals("Summer in the hills", service.listCollections().get(0).description());
+        assertEquals("Summer in the hills", service.browse("col1", "").collectionDescription());
+
+        service.renameCollection("col1", "Holidays", null);
+        assertEquals("Summer in the hills", service.listCollections().get(0).description(), "left out keeps it");
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.renameCollection("col1", "Holidays", "x".repeat(201)));
+
+        service.renameCollection("col1", "Holidays", "   ");
+        assertNull(service.listCollections().get(0).description(), "empty removes it");
+        assertNull(service.browse("col1", "").collectionDescription());
     }
 
     @Test
@@ -196,13 +215,13 @@ class PhotoServiceTest {
 
     @Test
     void collectionListingShowsAlbumsCountsAndAMixOfCovers() {
-        CollectionDTO listed = service.renameCollection("col1", "  Family  ");
+        CollectionDTO listed = service.renameCollection("col1", "  Family  ", null);
         assertEquals("Family", listed.name());
         assertEquals(2, listed.albumCount());
         assertEquals(3, listed.photoCount()); // Goa 2 + Hills 1
         assertFalse(listed.covers().isEmpty());
         assertTrue(listed.covers().size() <= 3);
-        assertThrows(ResponseStatusException.class, () -> service.renameCollection("col1", "   "));
+        assertThrows(ResponseStatusException.class, () -> service.renameCollection("col1", "   ", null));
     }
 
     @Test

@@ -71,17 +71,18 @@ public class PhotoController {
     @Operation(summary = "Create a photo collection",
             description = "A collection is one folder on the computer; every folder inside it becomes an "
                     + "album automatically. The name is optional (the folder name is used) and may be up "
-                    + "to 80 characters. Returns 400 for a folder that does not exist and 409 when that "
+                    + "to 80 characters. An optional description (up to 200 characters) can be added. Returns 400 for a folder that does not exist and 409 when that "
                     + "folder is already a collection. The photos are never changed.")
     public CollectionDTO createCollection(@RequestBody CreateCollectionRequest request) {
-        return photoService.createCollection(request.name(), request.folder());
+        return photoService.createCollection(request.name(), request.folder(), request.description());
     }
 
     @PutMapping("/collections/{id}")
-    @Operation(summary = "Rename a photo collection",
-            description = "Changes only the display name. The folder and the photos are untouched.")
+    @Operation(summary = "Edit a photo collection",
+            description = "Changes the display name and, when given, the description (up to 200 characters; "
+                    + "an empty string removes it; leaving it out keeps it). The folder and the photos are untouched.")
     public CollectionDTO renameCollection(@PathVariable String id, @RequestBody NameRequest request) {
-        return photoService.renameCollection(id, request.name());
+        return photoService.renameCollection(id, request.name(), request.description());
     }
 
     @DeleteMapping("/collections/{id}")

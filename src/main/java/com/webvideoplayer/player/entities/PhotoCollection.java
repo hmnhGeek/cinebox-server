@@ -28,4 +28,14 @@ public class PhotoCollection {
     private String name;
 
     private String folder;
+
+    /** An optional few lines about the collection; empty when none was written. */
+    @jakarta.persistence.Column(length = 500)
+    private String description;
+
+    public PhotoCollection(String id, String name, String folder) {
+        this.id = id;
+        this.name = name;
+        this.folder = folder;
+    }
 }
