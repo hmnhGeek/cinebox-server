@@ -30,6 +30,11 @@ public class PersonProfileController {
         return personProfileService.updateProfile(personId, request);
     }
 
+    @DeleteMapping
+    public PersonProfileDTO removeProfile(@PathVariable String personId) {
+        return personProfileService.removeProfile(personId);
+    }
+
     @PutMapping(value = "/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public PersonProfileDTO uploadProfileImage(
             @PathVariable String personId,

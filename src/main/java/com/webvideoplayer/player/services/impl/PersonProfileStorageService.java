@@ -164,6 +164,39 @@ public class PersonProfileStorageService {
         }
     }
 
+    /**
+     * Deletes the pictures CineBox keeps for one actor, and the actor's folder
+     * if nothing else is in it. No other file is touched.
+     */
+    public void remove(String personId) {
+        validatePersonId(personId);
+        try {
+            Path dir = findActorDirectory(getValidatedRoot(), personId);
+            if (dir == null) {
+                return;
+            }
+            for (String slot : new String[]{"profile", "hero"}) {
+                for (String legacy : LEGACY_EXTENSIONS) {
+                    shredQuietly(dir.resolve(slot + "." + legacy));
+                }
+                Path sealed = dir.resolve(slot + "." + ProfileImageCipher.EXTENSION);
+                if (isPlainRegularFile(sealed)) {
+                    Files.delete(sealed);
+                }
+            }
+            try (var rest = Files.newDirectoryStream(dir)) {
+                if (rest.iterator().hasNext()) {
+                    return;
+                }
+            }
+            Files.delete(dir);
+        } catch (IOException | InvalidPathException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Profile image storage is unavailable");
+        }
+    }
+
     /** True when an image (encrypted, or legacy awaiting migration) exists. */
     public boolean exists(String storedPath) {
         try {

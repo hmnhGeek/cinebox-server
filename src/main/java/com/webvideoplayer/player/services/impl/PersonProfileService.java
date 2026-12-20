@@ -98,6 +98,27 @@ public class PersonProfileService {
         return uploadImage(personId, imageType, AlbumImage.of(photos, collectionId, path, imageId));
     }
 
+    /**
+     * Clears the portrait, banner and biography. The actor stays, with their
+     * movies and albums.
+     */
+    @Transactional
+    public PersonProfileDTO removeProfile(String personId) {
+        Person person = getPerson(personId);
+        PersonProfile profile = personProfileRepository.findById(personId).orElse(null);
+        if (profile == null) {
+            return toDTO(person, null);
+        }
+        // Files first: if the storage is unavailable, the record is left as it was.
+        if (profile.getProfileImagePath() != null || profile.getHeroImagePath() != null) {
+            storageService.remove(personId);
+        }
+        profile.setProfileImagePath(null);
+        profile.setHeroImagePath(null);
+        profile.setBiography(null);
+        return toDTO(person, profile);
+    }
+
     @Transactional(readOnly = true)
     public ProfileImageCipher.Decrypted readImage(String personId, String imageType) {
         getPerson(personId);
