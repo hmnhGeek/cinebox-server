@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 1.6.0 - 2026-12-21
+
+Adds LAN mode: other devices need a one-time code.
+
 ### Added
 - LAN mode: CineBox can be opened to other devices on the network while it runs. Each device must enter a random one-time code shown on the computer before it can reach anything, and wrong codes are limited. Turning LAN mode off disconnects and forgets every device.
 - Verified devices are listed with a readable name, address and last activity, and can be disconnected one at a time or all at once. Anything a disconnected device is streaming stops.
