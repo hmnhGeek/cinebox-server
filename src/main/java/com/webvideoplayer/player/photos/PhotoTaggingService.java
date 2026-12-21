@@ -12,6 +12,7 @@ import com.webvideoplayer.player.photos.PhotoLabelDtos.PersonAlbum;
 import com.webvideoplayer.player.photos.PhotoLabelDtos.Suggestion;
 import com.webvideoplayer.player.photos.PhotoLabelDtos.UnknownName;
 import com.webvideoplayer.player.repositories.PersonRepository;
+import com.webvideoplayer.player.services.impl.PersonResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -44,6 +45,7 @@ public class PhotoTaggingService {
     private final PhotoSearchService search;
     private final PhotoLabelService labels;
     private final PersonRepository people;
+    private final PersonResolver resolver;
 
     /** Every album of a collection with its people and tags, plus what can be done about them. */
     public CollectionLabels collection(String collectionId) {
@@ -100,7 +102,7 @@ public class PhotoTaggingService {
             Person person = label.getPersonId() == null ? null
                     : people.findById(label.getPersonId()).orElse(null);
             if (person == null) {
-                person = people.findByNormalizedName(label.getLabelKey()).orElse(null);
+                person = resolver.find(label.getLabelKey()).orElse(null);
             }
             named.add(new NamedPerson(label.getLabel(), person == null ? null : person.getId()));
         }
@@ -194,7 +196,7 @@ public class PhotoTaggingService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Name not found");
         }
         if (create) {
-            Person person = people.findByNormalizedName(key).orElseGet(() -> {
+            Person person = resolver.find(key).orElseGet(() -> {
                 Person added = new Person();
                 added.setName(matching.get(0).getLabel());
                 added.setNormalizedName(key);
@@ -210,7 +212,7 @@ public class PhotoTaggingService {
 
     /** Actors named on an album that exists in a reachable collection. */
     public Set<String> actorIds() {
-        Map<String, String> byName = new LinkedHashMap<>();
+        Map<String, String> byName = new LinkedHashMap<>(resolver.aliasTargets());
         Set<String> known = new HashSet<>();
         people.findAll().forEach(p -> {
             byName.put(p.getNormalizedName(), p.getId());

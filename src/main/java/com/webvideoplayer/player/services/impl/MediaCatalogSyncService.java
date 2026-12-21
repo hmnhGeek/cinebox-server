@@ -67,6 +67,7 @@ public class MediaCatalogSyncService {
     private final MediaItemNfoStatusRepository mediaItemNfoStatusRepository;
 
     private final PersonRepository personRepository;
+    private final PersonResolver personResolver;
     private final GenreRepository genreRepository;
     private final StudioRepository studioRepository;
     private final TagRepository tagRepository;
@@ -468,7 +469,7 @@ public class MediaCatalogSyncService {
         String displayName = name.trim();
         String normalized = normalizeName(displayName);
 
-        return personRepository.findByNormalizedName(normalized)
+        return personResolver.find(normalized)
                 .orElseGet(() -> {
                     Person person = new Person();
                     person.setName(displayName);

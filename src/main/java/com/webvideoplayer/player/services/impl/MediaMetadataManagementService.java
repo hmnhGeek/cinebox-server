@@ -26,6 +26,7 @@ public class MediaMetadataManagementService {
     private final MediaItemTagRepository mediaItemTagRepository;
 
     private final PersonRepository personRepository;
+    private final PersonResolver personResolver;
     private final GenreRepository genreRepository;
     private final StudioRepository studioRepository;
     private final TagRepository tagRepository;
@@ -331,7 +332,7 @@ public class MediaMetadataManagementService {
     private Person getOrCreatePerson(String name) {
         String normalized = normalize(name);
 
-        return personRepository.findByNormalizedName(normalized)
+        return personResolver.find(normalized)
                 .orElseGet(() -> {
                     Person person = new Person();
                     person.setName(name.trim());

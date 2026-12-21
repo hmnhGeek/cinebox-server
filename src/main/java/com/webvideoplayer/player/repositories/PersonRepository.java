@@ -19,7 +19,10 @@ public interface PersonRepository extends JpaRepository<Person, String> {
      */
     @Query("""
             SELECT p FROM Person p
-            WHERE (:query = '' OR LOWER(COALESCE(p.name, '')) LIKE LOWER(CONCAT('%', :query, '%')))
+            WHERE (:query = '' OR LOWER(COALESCE(p.name, '')) LIKE LOWER(CONCAT('%', :query, '%'))
+                   OR EXISTS (SELECT al.id FROM PersonAlias al
+                              WHERE al.personId = p.id
+                                AND LOWER(al.aliasName) LIKE LOWER(CONCAT('%', :query, '%'))))
               AND (p.id IN :photoIds
                    OR EXISTS (SELECT mip.person.id FROM MediaItemPerson mip
                               WHERE mip.person = p AND UPPER(mip.role) = 'ACTOR'
