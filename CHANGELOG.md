@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- Favourites: movies can be added to a personal favourites list and removed again. The list is kept per owner (one owner today, ready for user accounts), shows newest first, leaves out movies in unavailable collections without forgetting them, and is cleaned up when a movie or collection is removed from CineBox. Only database rows are stored; movie files and NFO files are never touched.
+
 ## 1.7.0 - 2026-12-21
 
 Adds merging of duplicate actors.
