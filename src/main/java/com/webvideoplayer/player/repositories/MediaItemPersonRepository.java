@@ -14,6 +14,11 @@ public interface MediaItemPersonRepository
 
     List<MediaItemPerson> findByMediaItem_Id(String mediaItemId);
 
+    @EntityGraph(attributePaths = {"mediaItem"})
+    List<MediaItemPerson> findByPerson_Id(String personId);
+
+    long countByPerson_Id(String personId);
+
     @EntityGraph(attributePaths = {"person"})
     List<MediaItemPerson> findByMediaItem_IdIn(
             Collection<String> mediaItemIds

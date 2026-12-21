@@ -27,6 +27,9 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import com.webvideoplayer.player.repositories.PersonAliasRepository;
+import com.webvideoplayer.player.services.impl.PersonResolver;
+
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -92,9 +95,10 @@ class PhotoLabelTest {
         });
 
         PhotoService photos = new PhotoService(collections);
-        PhotoLabelService store = new PhotoLabelService(labels, imports, people, JsonMapper.builder().build());
+        PersonResolver resolver = new PersonResolver(people, mock(PersonAliasRepository.class));
+        PhotoLabelService store = new PhotoLabelService(labels, imports, resolver, JsonMapper.builder().build());
         search = new PhotoSearchService(photos, store);
-        tagging = new PhotoTaggingService(photos, search, store, people);
+        tagging = new PhotoTaggingService(photos, search, store, people, resolver);
     }
 
     private static Person person(String id, String name) {

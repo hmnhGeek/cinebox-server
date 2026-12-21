@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- Actors that are the same person under different names can be merged. Films, album names and any missing portrait, banner or biography move to the actor that is kept, and the old names are remembered as aliases, so scanning a library or an album does not bring the duplicate back. Searching for an old name finds the merged actor. Media files, NFO files and photo folders are not changed.
+
 ## 1.6.0 - 2026-12-21
 
 Adds LAN mode: other devices need a one-time code.

@@ -3,9 +3,9 @@ package com.webvideoplayer.player.photos;
 import com.webvideoplayer.player.entities.Person;
 import com.webvideoplayer.player.entities.PhotoLabel;
 import com.webvideoplayer.player.entities.PhotoLabelImport;
-import com.webvideoplayer.player.repositories.PersonRepository;
 import com.webvideoplayer.player.repositories.PhotoLabelImportRepository;
 import com.webvideoplayer.player.repositories.PhotoLabelRepository;
+import com.webvideoplayer.player.services.impl.PersonResolver;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -40,7 +40,7 @@ public class PhotoLabelService {
 
     private final PhotoLabelRepository labels;
     private final PhotoLabelImportRepository imports;
-    private final PersonRepository people;
+    private final PersonResolver resolver;
     private final ObjectMapper json;
 
     /** Trims and tidies a name or tag; empty when there is nothing usable. */
@@ -141,7 +141,9 @@ public class PhotoLabelService {
             if (label.isEmpty()) {
                 continue;
             }
-            String key = key(label);
+            Person person = PERSON.equals(kind) ? resolver.find(key(label)).orElse(null) : null;
+            // A name that was merged into another actor is that actor's name from now on.
+            String key = person == null ? key(label) : person.getNormalizedName();
             PhotoLabel found = existing.stream()
                     .filter(l -> l.getKind().equals(kind) && l.getLabelKey().equals(key))
                     .findFirst().orElse(null);
@@ -156,7 +158,6 @@ public class PhotoLabelService {
             added.setCollectionId(collectionId);
             added.setAlbumPath(albumPath);
             added.setKind(kind);
-            Person person = PERSON.equals(kind) ? people.findByNormalizedName(key).orElse(null) : null;
             added.setLabel(person == null ? label : person.getName());
             added.setLabelKey(key);
             added.setPersonId(person == null ? null : person.getId());
