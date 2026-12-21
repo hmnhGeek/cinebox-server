@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 1.7.0 - 2026-12-21
+
+Adds merging of duplicate actors.
+
 ### Added
 - Actors that are the same person under different names can be merged. Films, album names and any missing portrait, banner or biography move to the actor that is kept, and the old names are remembered as aliases, so scanning a library or an album does not bring the duplicate back. Searching for an old name finds the merged actor. Media files, NFO files and photo folders are not changed.
 
