@@ -72,7 +72,7 @@ public class PersonProfileStorageService {
 
             String extension = detectImageExtension(bytes);
             Path root = getValidatedRoot();
-            cipher.ensureKey(containsEncryptedFiles(root));
+            cipher.ensureKey(hasEncryptedImages(root));
 
             Path realActorDirectory = prepareActorDirectory(root, personId);
 
@@ -274,7 +274,7 @@ public class PersonProfileStorageService {
                 continue; // leave unrecognised files alone
             }
 
-            cipher.ensureKey(containsEncryptedFiles(root));
+            cipher.ensureKey(hasEncryptedImages(root));
             String logicalId = personId + "/" + slot;
             byte[] sealed = cipher.encrypt(logicalId, contentTypeFor(detected), bytes);
 
@@ -343,7 +343,14 @@ public class PersonProfileStorageService {
         return real.startsWith(root) && real.getParent().equals(root) ? real : null;
     }
 
-    private boolean containsEncryptedFiles(Path root) throws IOException {
+    /** Whether anything here, or among the studio banners, needs the current key. */
+    private boolean hasEncryptedImages(Path root) throws IOException {
+        Path studios = StudioBannerStorage.rootBeside(root);
+        return containsEncryptedFiles(root)
+                || Files.isDirectory(studios) && containsEncryptedFiles(studios);
+    }
+
+    static boolean containsEncryptedFiles(Path root) throws IOException {
         try (var walk = Files.walk(root, 2)) {
             return walk.anyMatch(p -> p.getFileName().toString()
                     .endsWith("." + ProfileImageCipher.EXTENSION));

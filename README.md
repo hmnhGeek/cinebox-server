@@ -97,7 +97,7 @@ Settings are read from `application.properties` and can be overridden with envir
 | `CINEBOX_DB_PATH` | Location of the SQLite database file | `./data/cinebox.db` |
 | `CINEBOX_DB_ENCRYPTION` | `on` or `off`. `off` is for development only | `on` |
 | `CINEBOX_DB_KEY` | Database key. If unset, a key file under `~/.cinebox` is used and created on first run | unset |
-| `CINEBOX_PROFILE_STORAGE_PATH` | Folder for encrypted actor profile images | `./data/person-profiles` |
+| `CINEBOX_PROFILE_STORAGE_PATH` | Folder for encrypted actor profile images. Studio banners go in `studio-profiles` beside it, with the same key | `./data/person-profiles` |
 | `CINEBOX_FFMPEG_DIR` | Folder containing `ffmpeg` and `ffprobe` | search `PATH` |
 | `CINEBOX_API_DOCS` | `true` serves the OpenAPI document and the interactive API page | `false` |
 | `GROQ_MODEL` | Model used by the optional assistant | `openai/gpt-oss-120b` |
