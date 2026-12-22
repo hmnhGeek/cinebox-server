@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 1.8.0 - 2026-12-22
+
+Adds favourites and custom studio banners.
+
 ### Added
 - Custom studio banners: upload, replace or remove a picture for a studio. It is stored like an actor backdrop, encrypted and under unreadable IDs, in a `studio-profiles` folder beside `person-profiles` (no database change) and is only reachable while the studio has films in an available collection. Movie files are never touched.
 - Tests for the favourites collection filter.
