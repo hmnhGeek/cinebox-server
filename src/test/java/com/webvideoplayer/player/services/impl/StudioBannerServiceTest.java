@@ -49,7 +49,7 @@ class StudioBannerServiceTest {
         when(studios.findById("s1")).thenReturn(Optional.of(studio));
 
         service = new StudioBannerService(studios, items, collections,
-                new PersonProfileStorageService(properties, new ProfileImageCipher(properties)));
+                new StudioBannerStorage(properties, new ProfileImageCipher(properties)));
     }
 
     private void filmsAvailable(boolean available) {
@@ -64,8 +64,12 @@ class StudioBannerServiceTest {
         return new MockMultipartFile("file", "a.png", "image/png", out.toByteArray());
     }
 
-    private Path onlyFolder() throws Exception {
-        try (var entries = Files.list(root)) {
+    private Path studios() {
+        return temp.resolve("studio-profiles");
+    }
+
+    private static Path onlyFolder(Path in) throws Exception {
+        try (var entries = Files.list(in)) {
             return entries.filter(Files::isDirectory).findFirst().orElse(null);
         }
     }
@@ -78,8 +82,9 @@ class StudioBannerServiceTest {
         assertEquals("/api/v1/studios/s1/banner", service.upload("s1", png()).bannerUrl());
         assertEquals("image/png", service.read("s1").contentType());
 
-        // On disk it looks like an actor backdrop and nothing names the studio.
-        Path folder = onlyFolder();
+        // On disk: its own folder, an opaque ID inside, nothing in the actor storage.
+        assertNull(onlyFolder(root));
+        Path folder = onlyFolder(studios());
         assertTrue(folder.getFileName().toString()
                 .matches("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}"));
         assertTrue(Files.isRegularFile(folder.resolve("hero.cbx")));
@@ -94,6 +99,16 @@ class StudioBannerServiceTest {
         assertThrows(ResponseStatusException.class, () -> service.get("s1"));
         assertThrows(ResponseStatusException.class, () -> service.read("s1"));
         assertThrows(ResponseStatusException.class, () -> service.upload("s1", png()));
-        assertNull(onlyFolder());
+        assertFalse(Files.exists(studios()));
+    }
+
+    @Test
+    void missingKeyIsNotReplacedWhileActorPicturesNeedIt() throws Exception {
+        filmsAvailable(true);
+        Files.createDirectory(root.resolve("actor-1"));
+        Files.writeString(root.resolve("actor-1/profile.cbx"), "x");
+
+        assertThrows(ResponseStatusException.class, () -> service.upload("s1", png()));
+        assertFalse(Files.exists(temp.resolve("keys").resolve("k.key")));
     }
 }

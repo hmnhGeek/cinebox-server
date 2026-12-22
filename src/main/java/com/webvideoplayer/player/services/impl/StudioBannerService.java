@@ -17,9 +17,9 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The user's own banner picture for a studio. It is stored exactly like an
- * actor's backdrop: the same encryption and checks, as hero.cbx in a folder
- * named by an opaque ID, so nothing on disk says it belongs to a studio.
+ * The user's own banner picture for a studio. It is stored like an actor's
+ * backdrop, with the same encryption and checks, as hero.cbx in a folder named
+ * by an opaque ID, so nothing on disk says which studio it belongs to.
  * Whether one exists is read from disk.
  * A studio with no film in an available collection does not exist here.
  */
@@ -27,12 +27,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class StudioBannerService {
 
-    private static final String SLOT = "hero";
-
     private final StudioRepository studioRepository;
     private final MediaItemRepository mediaItemRepository;
     private final CollectionService collectionService;
-    private final PersonProfileStorageService storageService;
+    private final StudioBannerStorage storage;
 
     @Transactional(readOnly = true)
     public StudioDetailsDTO get(String studioId) {
@@ -42,20 +40,20 @@ public class StudioBannerService {
     @Transactional(readOnly = true)
     public StudioDetailsDTO upload(String studioId, MultipartFile file) {
         Studio studio = requireVisible(studioId);
-        storageService.store(owner(studio), SLOT, file);
+        storage.store(owner(studio), file);
         return toDTO(studio);
     }
 
     @Transactional(readOnly = true)
     public StudioDetailsDTO remove(String studioId) {
         Studio studio = requireVisible(studioId);
-        storageService.remove(owner(studio));
+        storage.remove(owner(studio));
         return toDTO(studio);
     }
 
     @Transactional(readOnly = true)
     public ProfileImageCipher.Decrypted read(String studioId) {
-        return storageService.read(storedPath(requireVisible(studioId)));
+        return storage.read(owner(requireVisible(studioId)));
     }
 
     private Studio requireVisible(String studioId) {
@@ -80,15 +78,11 @@ public class StudioBannerService {
         return id.toString();
     }
 
-    private static String storedPath(Studio studio) {
-        return owner(studio) + "/" + SLOT + "." + ProfileImageCipher.EXTENSION;
-    }
-
     private StudioDetailsDTO toDTO(Studio studio) {
         return new StudioDetailsDTO(
                 studio.getId(),
                 studio.getName(),
-                storageService.exists(storedPath(studio))
+                storage.exists(owner(studio))
                         ? "/api/v1/studios/" + studio.getId() + "/banner"
                         : null);
     }
