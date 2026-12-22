@@ -18,6 +18,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 - As a last resort, an empty `reset-admin-password.txt` beside the database gives the first administrator a temporary password at the next start.
 
 ### Fixed
+- CineBox no longer shows as unreachable while photo albums are being read. The database now uses a write-ahead log, so reading never waits for writing.
 - A long collection scan no longer makes other saving fail with "database is locked". It saves one movie at a time, so new movies appear as they are found, and watch progress, favourites and new collections can be saved meanwhile.
 - Resetting an administrator's password also ends their old recovery code.
 

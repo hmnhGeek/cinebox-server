@@ -33,6 +33,11 @@ public class DatabaseConfig {
         HikariDataSource ds = new HikariDataSource();
         ds.setDriverClassName("org.sqlite.JDBC");
         ds.setPoolName("cinebox-db");
+        // With a write-ahead log, reading never waits for writing. Without it one slow request
+        // and one write together turn every other request away, sign-in checks included.
+        ds.addDataSourceProperty("journal_mode", "WAL");
+        // A write waits its turn rather than failing at once.
+        ds.addDataSourceProperty("busy_timeout", "10000");
 
         if (!encrypted) {
             if (state == DatabaseEncryption.State.ENCRYPTED) {
