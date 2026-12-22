@@ -102,6 +102,7 @@ public final class AccessRules {
         admin("POST /api/v1/media-items/{mediaItemId}/technical-info/sync");
 
         member("GET /api/v1/playback/continue-watching");
+        member("GET /api/v1/playback/summary");
         member("GET /api/v1/playback/media-items/{mediaItemId}/progress", MEDIA);
         member("PUT /api/v1/playback/media-items/{mediaItemId}/progress", MEDIA);
         member("DELETE /api/v1/playback/media-items/{mediaItemId}/progress", MEDIA);

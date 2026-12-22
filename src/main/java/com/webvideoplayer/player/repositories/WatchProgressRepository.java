@@ -23,6 +23,9 @@ public interface WatchProgressRepository extends JpaRepository<WatchProgress, St
             Pageable pageable
     );
 
+    List<WatchProgress> findByOwnerIdAndMediaItem_Collection_IdInOrderByLastPlayedAtDesc(
+            String ownerId, Collection<String> collectionIds);
+
     void deleteByMediaItem_Id(String mediaItemId);
 
     void deleteByOwnerId(String ownerId);

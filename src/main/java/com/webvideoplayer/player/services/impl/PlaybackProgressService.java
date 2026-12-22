@@ -1,5 +1,8 @@
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.dto.ProfileSummaryDTO;
+import com.webvideoplayer.player.auth.UserRepository;
+import com.webvideoplayer.player.auth.User;
 import com.webvideoplayer.player.auth.CurrentUser;
 import com.webvideoplayer.player.dto.PlaybackProgressDTO;
 import com.webvideoplayer.player.dto.UpdatePlaybackProgressRequest;
@@ -42,6 +45,10 @@ public class PlaybackProgressService {
 
     private final CollectionService collectionService;
 
+    private final UserRepository users;
+
+    private static final int RECENT_LIMIT = 12;
+
     /*
      * Returns unfinished playback progress only for collections
      * whose folders are currently available.
@@ -72,6 +79,47 @@ public class PlaybackProgressService {
                         pageable
                 )
                 .map(this::toDTO);
+    }
+
+    @Transactional(readOnly = true)
+    public ProfileSummaryDTO getSummary() {
+
+        Instant memberSince = users.findById(currentUser.id())
+                .map(User::getCreatedAt)
+                .orElse(null);
+
+        List<String> available = collectionService.getAvailableCollectionIds();
+
+        List<WatchProgress> mine = available.isEmpty()
+                ? List.of()
+                : watchProgressRepository.findByOwnerIdAndMediaItem_Collection_IdInOrderByLastPlayedAtDesc(
+                        currentUser.id(), available);
+
+        long watched = mine.stream().filter(WatchProgress::isCompleted).count();
+
+        long inProgress = mine.stream()
+                .filter(p -> !p.isCompleted()
+                        && positionOf(p) >= MINIMUM_CONTINUE_WATCHING_SECONDS)
+                .count();
+
+        // A finished film counts in full, however near the end it stopped.
+        long seconds = mine.stream()
+                .mapToLong(p -> p.isCompleted() && p.getDurationSeconds() != null
+                        ? p.getDurationSeconds()
+                        : positionOf(p))
+                .sum();
+
+        List<PlaybackProgressDTO> recent = mine.stream()
+                .filter(WatchProgress::isCompleted)
+                .limit(RECENT_LIMIT)
+                .map(this::toDTO)
+                .toList();
+
+        return new ProfileSummaryDTO(memberSince, watched, inProgress, seconds, recent);
+    }
+
+    private static long positionOf(WatchProgress progress) {
+        return progress.getPositionSeconds() == null ? 0 : progress.getPositionSeconds();
     }
 
     @Transactional(readOnly = true)

@@ -650,6 +650,16 @@ class AccessTest {
     }
 
     @Test
+    @Order(8)
+    void theProfileSummaryIsOnlyWhatThatPersonCanOpen() throws Exception {
+        HttpResponse<String> mine = get("/api/v1/playback/summary", member);
+        assertEquals(200, mine.statusCode());
+        assertTrue(mine.body().contains("memberSince"), mine.body());
+        assertFalse(mine.body().contains(SECRET), mine.body());
+        assertEquals(401, get("/api/v1/playback/summary", null).statusCode());
+    }
+
+    @Test
     @Order(900)
     void aScanLetsOthersSaveWhileItRuns() throws Exception {
         Path folder = Files.createDirectories(DIR.resolve("long-scan"));
