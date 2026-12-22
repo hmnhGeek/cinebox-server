@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.auth.CurrentUser;
 import com.webvideoplayer.player.dto.StatisticsDTO;
 import com.webvideoplayer.player.dto.StatisticsDTO.CollectionStats;
 import com.webvideoplayer.player.dto.StatisticsDTO.Count;
@@ -31,6 +32,7 @@ public class StatisticsService {
 
     private final CollectionService collectionService;
     private final StatisticsRepository repository;
+    private final CurrentUser currentUser;
 
     /**
      * @param selected collection ids to include; null or empty means all.
@@ -54,7 +56,7 @@ public class StatisticsService {
         }
 
         List<String> ids = collections.stream().map(Collection::getId).toList();
-        List<MovieRow> movies = repository.findMovies(ids);
+        List<MovieRow> movies = repository.findMovies(ids, currentUser.id());
         List<Integer> years = repository.findYears(ids);
 
         Map<String, List<MovieRow>> byCollection = movies.stream()

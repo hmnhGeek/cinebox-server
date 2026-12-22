@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.repositories.WatchProgressRepository;
 import com.webvideoplayer.player.dto.ActorDTO;
 import com.webvideoplayer.player.dto.GenreDTO;
 import com.webvideoplayer.player.dto.PersonDTO;
@@ -65,6 +66,7 @@ public class MediaCatalogSyncService {
     private final MediaItemPersonRepository mediaItemPersonRepository;
     private final MediaItemTagRepository mediaItemTagRepository;
     private final PlaybackProgressRepository playbackProgressRepository;
+    private final WatchProgressRepository watchProgressRepository;
     private final FavoriteRepository favoriteRepository;
     private final MediaItemNfoStatusRepository mediaItemNfoStatusRepository;
 
@@ -524,6 +526,7 @@ public class MediaCatalogSyncService {
         String itemId = item.getId();
 
         playbackProgressRepository.deleteByMediaItem_Id(itemId);
+        watchProgressRepository.deleteByMediaItem_Id(itemId);
         favoriteRepository.deleteByMediaItem_Id(itemId);
 
         mediaTechnicalInfoRepository.deleteByMediaItem_Id(itemId);

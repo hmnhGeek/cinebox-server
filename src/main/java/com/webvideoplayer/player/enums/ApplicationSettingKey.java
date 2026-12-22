@@ -44,6 +44,11 @@ public enum ApplicationSettingKey {
         return key;
     }
 
+    /** Each person chooses their own; the others are about the library and are the administrator's. */
+    public boolean isPersonal() {
+        return this != PREVIEWS_AUTO_CREATE_AFTER_SYNC && this != PREVIEWS_FASTER_CREATION;
+    }
+
     public boolean getDefaultValue() {
         return defaultValue;
     }

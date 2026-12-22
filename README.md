@@ -78,7 +78,7 @@ The API is served on port 8080 under `/api/v1`. To build a jar instead:
 
 ## API documentation
 
-The server can describe its own API with OpenAPI and show an interactive page for it. It is **off by default**: the server has no sign-in, and the page can send real requests, including deletes. Switch it on for a run:
+The server can describe its own API with OpenAPI and show an interactive page for it. It is **off by default**: the page can send real requests, including deletes. Only a signed-in administrator can open it. Switch it on for a run:
 
 ```bash
 CINEBOX_API_DOCS=true ./mvnw spring-boot:run
@@ -115,7 +115,8 @@ src/main/java/com/webvideoplayer/player/
   dto/            request and response shapes
   db/             SQLite and SQLCipher setup
   ai/, tmdb/      the optional assistant and the TMDB import
-  config/         CORS, async executor, OpenAPI description
+  auth/           accounts, sessions and who may do what
+  config/         async executor, OpenAPI description
 src/test/         unit tests
 ```
 
@@ -134,7 +135,10 @@ Run individual test classes. `PlayerApplicationTests` starts the whole applicati
 - The same window lists the verified devices and can disconnect one or all of them. A disconnected device stops streaming and needs a new code to return.
 - There is no web endpoint for turning LAN mode on or reading the code. A server started from source therefore stays on this computer.
 - Requests from this computer are never asked for a code. A proxy running on it, such as `vite --host`, passes other devices off as this computer, so do not open one to the network.
-- There are no user accounts and LAN mode is plain HTTP. Use it on a network you trust and do not expose it to the internet.
+- Everyone signs in. Administrators manage everything; members watch only the collections they are given. Passwords are stored as BCrypt hashes, and only a hash of each session is kept.
+- The first administrator can be created only on the computer itself. If its password is forgotten, use **Reset admin password** in the tray menu, or start a server run from source once with `--cinebox.reset-admin-password=true`.
+- Each route is listed in `auth/AccessRules`; one that is not listed is for administrators only.
+- LAN mode is plain HTTP. Use it on a network you trust and do not expose it to the internet.
 - Keep your database key file private. Without it the database cannot be opened.
 
 ## Contributing

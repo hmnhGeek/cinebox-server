@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.auth.CurrentUser;
 import com.webvideoplayer.player.dto.FavoriteCollectionDTO;
 import com.webvideoplayer.player.dto.FavoriteDTO;
 import com.webvideoplayer.player.dto.FavoriteStatusDTO;

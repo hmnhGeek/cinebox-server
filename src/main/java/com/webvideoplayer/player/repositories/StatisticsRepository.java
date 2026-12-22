@@ -35,10 +35,10 @@ public interface StatisticsRepository extends Repository<MediaItem, String> {
                 pp.completed, pp.positionSeconds)
             FROM MediaItem mi
             LEFT JOIN MediaTechnicalInfo ti ON ti.mediaItem = mi
-            LEFT JOIN PlaybackProgress pp ON pp.mediaItem = mi
+            LEFT JOIN WatchProgress pp ON pp.mediaItem = mi AND pp.ownerId = :ownerId
             WHERE mi.collection.id IN :ids
             """)
-    List<MovieRow> findMovies(@Param("ids") Collection<String> ids);
+    List<MovieRow> findMovies(@Param("ids") Collection<String> ids, @Param("ownerId") String ownerId);
 
     @Query("""
             SELECT md.year

@@ -12,6 +12,8 @@ public interface MediaItemPersonRepository
 
     void deleteByMediaItem_Id(String mediaItemId);
 
+    boolean existsByPerson_IdAndMediaItem_Collection_IdIn(String personId, java.util.Collection<String> collectionIds);
+
     List<MediaItemPerson> findByMediaItem_Id(String mediaItemId);
 
     @EntityGraph(attributePaths = {"mediaItem"})

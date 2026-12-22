@@ -1,5 +1,7 @@
 package com.webvideoplayer.player.photos;
 
+import com.webvideoplayer.player.auth.CurrentUser;
+import com.webvideoplayer.player.auth.CollectionGrantRepository;
 import com.webvideoplayer.player.entities.PhotoCollection;
 import com.webvideoplayer.player.photos.PhotoDtos.BrowseDTO;
 import com.webvideoplayer.player.photos.PhotoDtos.CollectionDTO;
@@ -70,6 +72,8 @@ public class PhotoService {
     private static final int MIX_ALBUMS = 6;
 
     private final PhotoCollectionRepository collections;
+    private final CurrentUser currentUser;
+    private final CollectionGrantRepository grants;
 
     // ---- collections ----
 
@@ -77,8 +81,21 @@ public class PhotoService {
     record Root(PhotoCollection collection, Path path) {
     }
 
-    /** Every collection whose folder can be reached right now. */
+    /** Whether this collection is reachable and the signed-in viewer may see it. */
+    public boolean isVisible(String collectionId) {
+        return availableRoots().stream().anyMatch(root -> root.collection().getId().equals(collectionId));
+    }
+
+    /** The reachable collections the signed-in viewer may see. */
     List<Root> availableRoots() {
+        currentUser.require();
+        return allAvailableRoots().stream()
+                .filter(root -> currentUser.maySeePhotoCollection(root.collection().getId()))
+                .toList();
+    }
+
+    /** Every collection whose folder can be reached right now. For background work only. */
+    List<Root> allAvailableRoots() {
         List<Root> out = new ArrayList<>();
         for (PhotoCollection collection : collections.findAllByOrderByNameAsc()) {
             if (collection.getFolder() == null) {
@@ -180,6 +197,9 @@ public class PhotoService {
 
         for (PhotoCollection collection : collections.findAllByOrderByNameAsc()) {
             live.add(collection.getId());
+            if (!currentUser.maySeePhotoCollection(collection.getId())) {
+                continue;
+            }
             Counted known = counted.get(collection.getId());
             boolean reachable = collection.getFolder() != null
                     && Files.isDirectory(Paths.get(collection.getFolder()));
@@ -203,7 +223,9 @@ public class PhotoService {
             // Like movie collections, one whose folder is not reachable (an unplugged
             // drive, a renamed folder) is left out until the folder is back.
             if (shown.available()) {
-                out.add(shown);
+                // Where a collection is on disk is the administrator's business.
+                out.add(currentUser.isAdmin() ? shown : new CollectionDTO(shown.id(), shown.name(), null,
+                        true, shown.description(), shown.albumCount(), shown.photoCount(), shown.covers()));
             }
         }
         counted.keySet().retainAll(live);
@@ -241,6 +263,7 @@ public class PhotoService {
     public void deleteCollection(String id) {
         collection(id);
         collections.deleteById(id);
+        grants.deleteByCollectionId(id);
     }
 
     CollectionDTO summary(PhotoCollection collection) {
@@ -552,6 +575,9 @@ public class PhotoService {
     // ---- path safety ----
 
     PhotoCollection collection(String id) {
+        if (!currentUser.maySeePhotoCollection(id)) {
+            throw notFound("Collection not found");
+        }
         return collections.findById(id).orElseThrow(() -> notFound("Collection not found"));
     }
 

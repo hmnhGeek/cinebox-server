@@ -20,8 +20,9 @@ public class OpenApiConfig {
                 .description("""
                         REST API of the CineBox personal movie library.
 
-                        The server has no sign-in. Requests made from this page act on the real library, \
-                        including deletes, so use it only on a network you trust.""")
+                        Every request needs a signed-in account, and this page needs an administrator: \
+                        sign in to CineBox first. Requests made here act on the real library, including \
+                        deletes.""")
                 .license(new License().name("MIT").url("https://opensource.org/licenses/MIT")));
     }
 }

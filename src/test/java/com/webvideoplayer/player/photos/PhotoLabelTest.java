@@ -1,5 +1,8 @@
 package com.webvideoplayer.player.photos;
 
+import com.webvideoplayer.player.auth.SignedIn;
+import com.webvideoplayer.player.auth.CurrentUser;
+import com.webvideoplayer.player.auth.CollectionGrantRepository;
 import com.webvideoplayer.player.entities.Person;
 import com.webvideoplayer.player.entities.PhotoCollection;
 import com.webvideoplayer.player.entities.PhotoLabel;
@@ -50,6 +53,7 @@ class PhotoLabelTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        SignedIn.admin();
         Files.createDirectories(root.resolve("Asha Rao at the fair"));
         Files.createDirectories(root.resolve("Evening walk"));
         Files.write(root.resolve("Asha Rao at the fair/1.jpg"), new byte[]{1});
@@ -94,11 +98,11 @@ class PhotoLabelTest {
             return added;
         });
 
-        PhotoService photos = new PhotoService(collections);
+        PhotoService photos = new PhotoService(collections, new CurrentUser(), mock(CollectionGrantRepository.class));
         PersonResolver resolver = new PersonResolver(people, mock(PersonAliasRepository.class));
         PhotoLabelService store = new PhotoLabelService(labels, imports, resolver, JsonMapper.builder().build());
         search = new PhotoSearchService(photos, store);
-        tagging = new PhotoTaggingService(photos, search, store, people, resolver);
+        tagging = new PhotoTaggingService(photos, search, store, people, resolver, new CurrentUser());
     }
 
     private static Person person(String id, String name) {

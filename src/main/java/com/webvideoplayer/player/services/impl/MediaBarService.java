@@ -1,17 +1,18 @@
 
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.auth.CurrentUser;
 import com.webvideoplayer.player.dto.MediaBarItemDTO;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.entities.MediaMetadata;
 import com.webvideoplayer.player.entities.MediaTechnicalInfo;
-import com.webvideoplayer.player.entities.PlaybackProgress;
+import com.webvideoplayer.player.entities.WatchProgress;
 import com.webvideoplayer.player.repositories.CollectionRepository;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
 import com.webvideoplayer.player.repositories.MediaMetadataRepository;
 import com.webvideoplayer.player.repositories.MediaTechnicalInfoRepository;
-import com.webvideoplayer.player.repositories.PlaybackProgressRepository;
+import com.webvideoplayer.player.repositories.WatchProgressRepository;
 import com.webvideoplayer.player.utils.MediaFilePathResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -53,7 +54,8 @@ public class MediaBarService {
     private final CollectionRepository collectionRepository;
     private final MediaMetadataRepository mediaMetadataRepository;
     private final MediaTechnicalInfoRepository mediaTechnicalInfoRepository;
-    private final PlaybackProgressRepository playbackProgressRepository;
+    private final WatchProgressRepository watchProgressRepository;
+    private final CurrentUser currentUser;
     private final MediaFilePathResolver mediaFilePathResolver;
 
     public List<MediaBarItemDTO> getFeaturedItems() {
@@ -199,6 +201,7 @@ public class MediaBarService {
 
             if (collection == null
                     || collection.getId() == null
+                    || !currentUser.maySeeMovieCollection(collection.getId())
                     || collection.getFolder() == null
                     || collection.getFolder().isBlank()) {
                 continue;
@@ -236,8 +239,8 @@ public class MediaBarService {
          * Playback progress is read in one repository call instead of
          * querying separately for every movie.
          */
-        for (PlaybackProgress progress :
-                playbackProgressRepository.findAll()) {
+        for (WatchProgress progress :
+                watchProgressRepository.findByOwnerId(currentUser.id())) {
 
             if (progress == null
                     || progress.isCompleted()

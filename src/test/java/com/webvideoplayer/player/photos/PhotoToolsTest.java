@@ -1,5 +1,10 @@
 package com.webvideoplayer.player.photos;
 
+import com.webvideoplayer.player.auth.SignedIn;
+import com.webvideoplayer.player.auth.CurrentUser;
+import com.webvideoplayer.player.auth.CollectionGrantRepository;
+import com.webvideoplayer.player.auth.UserSettingRepository;
+import com.webvideoplayer.player.auth.UserSetting;
 import com.webvideoplayer.player.entities.ApplicationSetting;
 import com.webvideoplayer.player.entities.PhotoCollection;
 import com.webvideoplayer.player.photos.PhotoDtos.PhotoSearchDTO;
@@ -41,11 +46,12 @@ class PhotoToolsTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        SignedIn.admin();
         collection.setFolder(root.toString());
         PhotoCollectionRepository repo = mock(PhotoCollectionRepository.class);
         when(repo.findById("col1")).thenReturn(Optional.of(collection));
         when(repo.findAllByOrderByNameAsc()).thenAnswer(i -> List.of(collection));
-        photos = new PhotoService(repo);
+        photos = new PhotoService(repo, new CurrentUser(), mock(CollectionGrantRepository.class));
 
         for (String album : List.of("Goa", "Manali")) {
             Files.createDirectories(root.resolve(album));
@@ -242,16 +248,22 @@ class PhotoToolsTest {
     // ---- preferences ----
 
     @Test
-    void preferencesHaveDefaultsAreValidatedAndSavedAsExtraSettingsRows() {
-        Map<String, ApplicationSetting> table = new HashMap<>();
+    void preferencesHaveDefaultsAreValidatedAndSavedForEachPerson() {
+        Map<String, ApplicationSetting> shared = new HashMap<>();
+        shared.put("photos.slideshowVolume", new ApplicationSetting("photos.slideshowVolume", "60"));
         ApplicationSettingRepository repo = mock(ApplicationSettingRepository.class);
-        when(repo.findById(anyString())).thenAnswer(i -> Optional.ofNullable(table.get(i.<String>getArgument(0))));
-        when(repo.saveAll(anyIterable())).thenAnswer(i -> {
-            Iterable<ApplicationSetting> rows = i.getArgument(0);
-            rows.forEach(row -> table.put(row.getKey(), row));
-            return List.copyOf(table.values());
+        when(repo.findById(anyString())).thenAnswer(i -> Optional.ofNullable(shared.get(i.<String>getArgument(0))));
+
+        Map<String, UserSetting> own = new HashMap<>();
+        UserSettingRepository users = mock(UserSettingRepository.class);
+        when(users.findByUserIdAndKey(anyString(), anyString())).thenAnswer(i ->
+                Optional.ofNullable(own.get(i.getArgument(0) + "|" + i.getArgument(1))));
+        when(users.saveAll(anyIterable())).thenAnswer(i -> {
+            Iterable<UserSetting> rows = i.getArgument(0);
+            rows.forEach(row -> own.put(row.getUserId() + "|" + row.getKey(), row));
+            return List.copyOf(own.values());
         });
-        PhotoSettingsService service = new PhotoSettingsService(repo);
+        PhotoSettingsService service = new PhotoSettingsService(repo, users, new CurrentUser());
 
         PhotoSettingsDTO defaults = service.get();
         assertEquals(5, defaults.slideshowSeconds());
@@ -266,7 +278,12 @@ class PhotoToolsTest {
         assertEquals(30, saved.slideshowVolume());
         assertEquals("large", saved.density());
         assertFalse(saved.showOnHome());
-        assertTrue(table.keySet().stream().allMatch(key -> key.startsWith("photos.")));
+        assertTrue(own.keySet().stream().allMatch(key -> key.startsWith("local|photos.")));
+        assertEquals("60", shared.get("photos.slideshowVolume").getValue(), "the shared row is left alone");
+
+        SignedIn.member(java.util.Set.of(), java.util.Set.of());
+        assertEquals("medium", service.get().density(), "one person's choice is not another's");
+        SignedIn.admin();
 
         PhotoSettingsDTO partial = service.update(new PhotoSettingsDTO(null, null, null, "small", null));
         assertEquals("small", partial.density());

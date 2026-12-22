@@ -35,6 +35,7 @@ class AssistantImportRoutingTest {
             llm,
             importer,
             mock(com.webvideoplayer.player.photos.PhotoAssistant.class),
+            new com.webvideoplayer.player.auth.CurrentUser(),
             mock(MediaItemRepository.class),
             collections,
             mock(PersonRepository.class),
@@ -57,6 +58,11 @@ class AssistantImportRoutingTest {
                 """);
         when(importer.prepare(any(), any(), any(), any(), any()))
                 .thenReturn(new ChatResponse("ok", List.of()));
+    }
+
+    @org.junit.jupiter.api.BeforeEach
+    void signedIn() {
+        com.webvideoplayer.player.auth.SignedIn.admin();
     }
 
     @Test

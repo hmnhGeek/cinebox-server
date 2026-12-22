@@ -1,0 +1,29 @@
+package com.webvideoplayer.player.repositories;
+
+import com.webvideoplayer.player.entities.WatchProgress;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+
+public interface WatchProgressRepository extends JpaRepository<WatchProgress, String> {
+
+    Optional<WatchProgress> findByOwnerIdAndMediaItem_Id(String ownerId, String mediaItemId);
+
+    List<WatchProgress> findByOwnerId(String ownerId);
+
+    Page<WatchProgress>
+    findByOwnerIdAndCompletedFalseAndPositionSecondsGreaterThanEqualAndMediaItem_Collection_IdInOrderByLastPlayedAtDesc(
+            String ownerId,
+            Long minimumPositionSeconds,
+            Collection<String> collectionIds,
+            Pageable pageable
+    );
+
+    void deleteByMediaItem_Id(String mediaItemId);
+
+    void deleteByOwnerId(String ownerId);
+}

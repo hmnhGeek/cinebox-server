@@ -1,11 +1,12 @@
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.auth.CurrentUser;
 import com.webvideoplayer.player.dto.PlaybackProgressDTO;
 import com.webvideoplayer.player.dto.UpdatePlaybackProgressRequest;
 import com.webvideoplayer.player.entities.MediaItem;
-import com.webvideoplayer.player.entities.PlaybackProgress;
+import com.webvideoplayer.player.entities.WatchProgress;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
-import com.webvideoplayer.player.repositories.PlaybackProgressRepository;
+import com.webvideoplayer.player.repositories.WatchProgressRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -34,7 +35,8 @@ public class PlaybackProgressService {
     private static final String POSTER_URL =
             "/api/v1/collections/poster?mediaItemId=";
 
-    private final PlaybackProgressRepository playbackProgressRepository;
+    private final WatchProgressRepository watchProgressRepository;
+    private final CurrentUser currentUser;
 
     private final MediaItemRepository mediaItemRepository;
 
@@ -44,8 +46,8 @@ public class PlaybackProgressService {
      * Returns unfinished playback progress only for collections
      * whose folders are currently available.
      *
-     * Availability is checked at request time, so locked Cryptomator
-     * collections are excluded without deleting their progress records.
+     * Availability is checked at request time, so collections whose folders are
+     * unavailable are excluded without deleting their progress records.
      *
      * Filtering is performed by the database before pagination,
      * preserving correct page content and total-element counts.
@@ -62,8 +64,9 @@ public class PlaybackProgressService {
             return Page.empty(pageable);
         }
 
-        return playbackProgressRepository
-                .findByCompletedFalseAndPositionSecondsGreaterThanEqualAndMediaItem_Collection_IdInOrderByLastPlayedAtDesc(
+        return watchProgressRepository
+                .findByOwnerIdAndCompletedFalseAndPositionSecondsGreaterThanEqualAndMediaItem_Collection_IdInOrderByLastPlayedAtDesc(
+                        currentUser.id(),
                         MINIMUM_CONTINUE_WATCHING_SECONDS,
                         availableCollectionIds,
                         pageable
@@ -74,8 +77,8 @@ public class PlaybackProgressService {
     @Transactional(readOnly = true)
     public PlaybackProgressDTO getProgress(String mediaItemId) {
 
-        PlaybackProgress progress = playbackProgressRepository
-                .findByMediaItem_Id(mediaItemId)
+        WatchProgress progress = watchProgressRepository
+                .findByOwnerIdAndMediaItem_Id(currentUser.id(), mediaItemId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Playback progress not found for this media item."
@@ -98,11 +101,12 @@ public class PlaybackProgressService {
                         "Media item not found."
                 ));
 
-        PlaybackProgress progress = playbackProgressRepository
-                .findByMediaItem_Id(mediaItemId)
+        WatchProgress progress = watchProgressRepository
+                .findByOwnerIdAndMediaItem_Id(currentUser.id(), mediaItemId)
                 .orElseGet(() -> {
-                    PlaybackProgress newProgress =
-                            new PlaybackProgress();
+                    WatchProgress newProgress =
+                            new WatchProgress();
+                    newProgress.setOwnerId(currentUser.id());
 
                     newProgress.setMediaItem(mediaItem);
                     newProgress.setPositionSeconds(0L);
@@ -140,17 +144,17 @@ public class PlaybackProgressService {
         progress.setCompleted(completed);
         progress.setLastPlayedAt(Instant.now());
 
-        PlaybackProgress saved =
-                playbackProgressRepository.save(progress);
+        WatchProgress saved =
+                watchProgressRepository.save(progress);
 
         return toDTO(saved);
     }
 
     public void deleteProgress(String mediaItemId) {
 
-        playbackProgressRepository
-                .findByMediaItem_Id(mediaItemId)
-                .ifPresent(playbackProgressRepository::delete);
+        watchProgressRepository
+                .findByOwnerIdAndMediaItem_Id(currentUser.id(), mediaItemId)
+                .ifPresent(watchProgressRepository::delete);
     }
 
     public PlaybackProgressDTO markCompleted(String mediaItemId) {
@@ -162,11 +166,12 @@ public class PlaybackProgressService {
                         "Media item not found."
                 ));
 
-        PlaybackProgress progress = playbackProgressRepository
-                .findByMediaItem_Id(mediaItemId)
+        WatchProgress progress = watchProgressRepository
+                .findByOwnerIdAndMediaItem_Id(currentUser.id(), mediaItemId)
                 .orElseGet(() -> {
-                    PlaybackProgress newProgress =
-                            new PlaybackProgress();
+                    WatchProgress newProgress =
+                            new WatchProgress();
+                    newProgress.setOwnerId(currentUser.id());
 
                     newProgress.setMediaItem(mediaItem);
                     return newProgress;
@@ -189,7 +194,7 @@ public class PlaybackProgressService {
             progress.setPositionSeconds(0L);
         }
 
-        return toDTO(playbackProgressRepository.save(progress));
+        return toDTO(watchProgressRepository.save(progress));
     }
 
     private void validateRequest(
@@ -261,7 +266,7 @@ public class PlaybackProgressService {
     }
 
     private PlaybackProgressDTO toDTO(
-            PlaybackProgress progress
+            WatchProgress progress
     ) {
 
         MediaItem mediaItem = progress.getMediaItem();

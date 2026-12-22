@@ -1,6 +1,9 @@
 
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.auth.CurrentUser;
+import com.webvideoplayer.player.auth.UserSetting;
+import com.webvideoplayer.player.auth.UserSettingRepository;
 import com.webvideoplayer.player.dto.ApplicationSettingsDTO;
 import com.webvideoplayer.player.dto.UpdateSettingsRequest;
 import com.webvideoplayer.player.entities.ApplicationSetting;
@@ -27,6 +30,8 @@ import java.util.stream.Collectors;
 public class SettingsService {
 
     private final ApplicationSettingRepository settingsRepository;
+    private final UserSettingRepository userSettingRepository;
+    private final CurrentUser currentUser;
 
     private static final Map<String, ApplicationSettingKey> SUPPORTED_SETTINGS =
             Arrays.stream(ApplicationSettingKey.values())
@@ -53,6 +58,21 @@ public class SettingsService {
                 request.settings()
         );
 
+        if (updates.isEmpty()) {
+            return getSettings();
+        }
+
+        boolean libraryWide = updates.keySet().stream()
+                .anyMatch(key -> !SUPPORTED_SETTINGS.get(key).isPersonal());
+        if (libraryWide && !currentUser.isAdmin()) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Only an administrator can change that setting."
+            );
+        }
+
+        saveOwn(updates);
+        updates.keySet().removeIf(key -> SUPPORTED_SETTINGS.get(key).isPersonal());
         if (updates.isEmpty()) {
             return getSettings();
         }
@@ -129,7 +149,30 @@ public class SettingsService {
             );
         }
 
+        // A person's own choices come last. Background work has no person.
+        currentUser.find().ifPresent(viewer -> {
+            for (UserSetting own : userSettingRepository.findByUserId(viewer.userId())) {
+                ApplicationSettingKey key = SUPPORTED_SETTINGS.get(own.getKey());
+                if (key != null && key.isPersonal()) {
+                    effectiveSettings.put(own.getKey(), Boolean.parseBoolean(own.getValue()));
+                }
+            }
+        });
+
         return effectiveSettings;
+    }
+
+    private void saveOwn(Map<String, Boolean> updates) {
+        String userId = currentUser.id();
+        updates.forEach((key, value) -> {
+            if (!SUPPORTED_SETTINGS.get(key).isPersonal()) {
+                return;
+            }
+            UserSetting setting = userSettingRepository.findByUserIdAndKey(userId, key)
+                    .orElseGet(() -> new UserSetting(userId, key, null));
+            setting.setValue(Boolean.toString(value));
+            userSettingRepository.save(setting);
+        });
     }
 
     private Map<String, Boolean> validateAndConvertSettings(

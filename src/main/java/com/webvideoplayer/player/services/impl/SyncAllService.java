@@ -115,7 +115,7 @@ public class SyncAllService {
         List<String> problems = new ArrayList<>();
 
         try {
-            for (Collection collection : collectionService.getAllCollections()) {
+            for (Collection collection : collectionService.getAllAvailableCollections()) {
                 try {
                     if (!syncOne(collection)) {
                         problems.add(collection.getTitle());

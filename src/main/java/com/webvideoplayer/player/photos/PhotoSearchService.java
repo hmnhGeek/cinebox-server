@@ -66,7 +66,7 @@ public class PhotoSearchService {
 
     @EventListener(ApplicationReadyEvent.class)
     void warmUp() {
-        for (PhotoService.Root root : photos.availableRoots()) {
+        for (PhotoService.Root root : photos.allAvailableRoots()) {
             refreshLater(root);
         }
     }

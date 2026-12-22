@@ -1,5 +1,8 @@
 package com.webvideoplayer.player.photos;
 
+import com.webvideoplayer.player.auth.CurrentUser;
+import com.webvideoplayer.player.auth.UserSetting;
+import com.webvideoplayer.player.auth.UserSettingRepository;
 import com.webvideoplayer.player.entities.ApplicationSetting;
 import com.webvideoplayer.player.photos.PhotoDtos.PhotoSettingsDTO;
 import com.webvideoplayer.player.repositories.ApplicationSettingRepository;
@@ -9,10 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -39,6 +40,8 @@ public class PhotoSettingsService {
     static final Set<String> DENSITY_CHOICES = Set.of("small", "medium", "large");
 
     private final ApplicationSettingRepository settings;
+    private final UserSettingRepository userSettings;
+    private final CurrentUser currentUser;
 
     @Transactional(readOnly = true)
     public PhotoSettingsDTO get() {
@@ -55,7 +58,7 @@ public class PhotoSettingsService {
         if (request == null) {
             throw bad("Settings request cannot be empty.");
         }
-        List<ApplicationSetting> changed = new ArrayList<>();
+        List<UserSetting> changed = new ArrayList<>();
 
         if (request.slideshowSeconds() != null) {
             if (!SECONDS_CHOICES.contains(request.slideshowSeconds())) {
@@ -85,23 +88,24 @@ public class PhotoSettingsService {
             changed.add(upsert(SHOW_ON_HOME, String.valueOf(request.showOnHome())));
         }
 
-        settings.saveAll(changed);
+        userSettings.saveAll(changed);
         return get();
     }
 
-    private ApplicationSetting upsert(String key, String value) {
-        Optional<ApplicationSetting> existing = settings.findById(key);
-        if (existing.isPresent()) {
-            ApplicationSetting row = existing.get();
-            row.setValue(value);
-            row.setUpdatedAt(LocalDateTime.now().toString());
-            return row;
-        }
-        return new ApplicationSetting(key, value);
+    /** Every photo setting is how one person likes to look at photos. */
+    private UserSetting upsert(String key, String value) {
+        String userId = currentUser.id();
+        UserSetting row = userSettings.findByUserIdAndKey(userId, key)
+                .orElseGet(() -> new UserSetting(userId, key, value));
+        row.setValue(value);
+        return row;
     }
 
+    /** The person's own choice, else what was saved before there were accounts. */
     private String stringValue(String key, String fallback) {
-        return settings.findById(key).map(ApplicationSetting::getValue).orElse(fallback);
+        return userSettings.findByUserIdAndKey(currentUser.id(), key).map(UserSetting::getValue)
+                .or(() -> settings.findById(key).map(ApplicationSetting::getValue))
+                .orElse(fallback);
     }
 
     private int intValue(String key, int fallback) {

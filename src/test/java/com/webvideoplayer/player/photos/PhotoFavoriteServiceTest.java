@@ -1,10 +1,12 @@
 package com.webvideoplayer.player.photos;
 
+import com.webvideoplayer.player.auth.SignedIn;
+import com.webvideoplayer.player.auth.CollectionGrantRepository;
 import com.webvideoplayer.player.entities.PhotoCollection;
 import com.webvideoplayer.player.entities.PhotoFavorite;
 import com.webvideoplayer.player.repositories.PhotoCollectionRepository;
 import com.webvideoplayer.player.repositories.PhotoFavoriteRepository;
-import com.webvideoplayer.player.services.impl.CurrentUser;
+import com.webvideoplayer.player.auth.CurrentUser;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -38,6 +40,7 @@ class PhotoFavoriteServiceTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        SignedIn.admin();
         library = temp.resolve("lib");
         Files.createDirectories(library.resolve("Goa"));
         ImageIO.write(new BufferedImage(8, 4, BufferedImage.TYPE_INT_RGB), "png",
@@ -63,7 +66,7 @@ class PhotoFavoriteServiceTest {
             return call.getArgument(0);
         });
 
-        service = new PhotoFavoriteService(repository, new PhotoService(collections), new CurrentUser());
+        service = new PhotoFavoriteService(repository, new PhotoService(collections, new CurrentUser(), mock(CollectionGrantRepository.class)), new CurrentUser());
     }
 
     @Test

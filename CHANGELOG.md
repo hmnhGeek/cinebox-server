@@ -4,6 +4,24 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- Profile pictures. People set their own, and an administrator can set anyone's. They are stored encrypted, like actor pictures, in a `user-profiles` folder beside `person-profiles`.
+- User accounts, now required. The first start (or the first after upgrading) asks for an administrator account, which can only be created on the computer CineBox runs on. Favourites and watch history saved before stay with that account.
+- Two roles. Administrators manage everything. Members watch the movie and photo collections they are given; new collections are hidden from them until then, and everything outside their collections is absent from lists, search, artwork and the assistant.
+- Watch progress, watched state, favourites and display settings are kept for each person. Previews, sync and thumbnails stay shared, and only an administrator starts them.
+- New accounts and reset passwords are temporary and must be changed at the next sign-in. Repeated wrong passwords are slowed down.
+- `cinebox.reset-admin-password=true` gives the first administrator a temporary password when a server run from source starts.
+
+### Changed
+- Every request except signing in needs a session, and a change is accepted only from CineBox's own pages.
+
+### Removed
+- The cross-origin (CORS) configuration. The interface is served by, or proxied to, the same address as the server.
+
+### Upgrade notes
+- Scripts or tools that call the API must sign in first.
+- A development setup needs the interface from the same release, whose dev server proxies the API.
+
 ## 1.8.0 - 2026-12-22
 
 Adds favourites and custom studio banners.

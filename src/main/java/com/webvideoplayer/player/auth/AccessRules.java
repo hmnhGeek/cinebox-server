@@ -1,0 +1,218 @@
+package com.webvideoplayer.player.auth;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Who may call each endpoint, in one place.
+ *
+ * <p>A route that is not listed here is for administrators only, so a forgotten one is closed,
+ * not open; a test also fails until every route has a line.
+ */
+public final class AccessRules {
+
+    public enum Level {
+        /** No sign-in needed. */
+        PUBLIC,
+        /** Signed in, even with a temporary password still to be changed. */
+        OWN_ACCOUNT,
+        MEMBER,
+        ADMIN
+    }
+
+    /** What a named part of the request refers to; a member must be allowed to see it. */
+    public enum Target {
+        MOVIE_COLLECTION,
+        PHOTO_COLLECTION,
+        MEDIA_ITEM,
+        PERSON
+    }
+
+    public record Guard(Target target, String parameter) {
+    }
+
+    public record Rule(Level level, List<Guard> guards) {
+    }
+
+    private static final Map<String, Rule> RULES = new LinkedHashMap<>();
+
+    private static final Guard COLLECTION_ID = new Guard(Target.MOVIE_COLLECTION, "id");
+    private static final Guard COLLECTION_PARAM = new Guard(Target.MOVIE_COLLECTION, "collectionId");
+    private static final Guard MEDIA = new Guard(Target.MEDIA_ITEM, "mediaItemId");
+    private static final Guard PHOTOS = new Guard(Target.PHOTO_COLLECTION, "id");
+    private static final Guard PERSON = new Guard(Target.PERSON, "personId");
+
+    static {
+        open("GET /api/v1/auth/status");
+        open("POST /api/v1/auth/setup");
+        open("POST /api/v1/auth/login");
+        open("POST /api/v1/auth/logout");
+        open("POST /api/v1/device/verify");
+        rule(Level.OWN_ACCOUNT, "PUT /api/v1/auth/password");
+
+        admin("GET /api/v1/users");
+        admin("POST /api/v1/users");
+        admin("PUT /api/v1/users/{id}");
+        admin("DELETE /api/v1/users/{id}");
+        admin("PUT /api/v1/users/{id}/password");
+        admin("PUT /api/v1/users/{id}/access");
+        admin("GET /api/v1/users/{id}/avatar");
+        admin("PUT /api/v1/users/{id}/avatar");
+        admin("DELETE /api/v1/users/{id}/avatar");
+        member("GET /api/v1/auth/avatar");
+        member("PUT /api/v1/auth/avatar");
+        member("DELETE /api/v1/auth/avatar");
+
+        // Movies
+        member("GET /api/v1/collections");
+        member("GET /api/v1/collections/{id}", COLLECTION_ID);
+        member("GET /api/v1/collections/{id}/videos", COLLECTION_ID);
+        member("GET /api/v1/collections/thumbnail", MEDIA);
+        member("GET /api/v1/collections/preview", MEDIA);
+        member("GET /api/v1/collections/poster", MEDIA);
+        member("GET /api/v1/collections/video", MEDIA);
+        member("GET /api/v1/collections/metadata", MEDIA);
+        member("GET /api/v1/collections/backdrop", MEDIA);
+        member("GET /api/v1/collections/hero-image", COLLECTION_PARAM);
+        admin("POST /api/v1/collections");
+        admin("DELETE /api/v1/collections/{id}");
+        admin("POST /api/v1/collections/sync");
+        admin("GET /api/v1/collections/sync-status");
+        admin("GET /api/v1/collections/previews");
+        admin("POST /api/v1/collections/previews/generate");
+        admin("POST /api/v1/collections/previews/start-all");
+        admin("GET /api/v1/collections/{collectionId}/previews");
+        admin("POST /api/v1/collections/{collectionId}/previews");
+        admin("POST /api/v1/collections/{collectionId}/previews/cancel");
+        member("GET /api/v1/collections/{collectionId}/videos/{mediaItemId}/gallery", COLLECTION_PARAM, MEDIA);
+        member("GET /api/v1/collections/{collectionId}/videos/{mediaItemId}/gallery/{imageId}",
+                COLLECTION_PARAM, MEDIA);
+
+        member("GET /api/v1/media-bar");
+        member("GET /api/v1/media-items/{mediaItemId}/metadata", MEDIA);
+        admin("PUT /api/v1/media-items/{mediaItemId}/metadata");
+        admin("POST /api/v1/media-items/{mediaItemId}/nfo/reimport");
+        admin("POST /api/v1/media-items/{mediaItemId}/nfo/sync");
+        admin("GET /api/v1/media-items/{mediaItemId}/nfo/status");
+        member("GET /api/v1/media-items/{mediaItemId}/technical-info", MEDIA);
+        admin("POST /api/v1/media-items/{mediaItemId}/technical-info/sync");
+
+        member("GET /api/v1/playback/continue-watching");
+        member("GET /api/v1/playback/media-items/{mediaItemId}/progress", MEDIA);
+        member("PUT /api/v1/playback/media-items/{mediaItemId}/progress", MEDIA);
+        member("DELETE /api/v1/playback/media-items/{mediaItemId}/progress", MEDIA);
+        member("POST /api/v1/playback/media-items/{mediaItemId}/complete", MEDIA);
+
+        member("GET /api/v1/favorites");
+        member("GET /api/v1/favorites/collections");
+        member("GET /api/v1/favorites/ids");
+        member("GET /api/v1/favorites/media-items/{mediaItemId}", MEDIA);
+        member("PUT /api/v1/favorites/media-items/{mediaItemId}", MEDIA);
+        member("DELETE /api/v1/favorites/media-items/{mediaItemId}", MEDIA);
+
+        member("GET /api/v1/search/suggestions");
+        member("GET /api/v1/search/results");
+        member("GET /api/v1/discovery/actors");
+        member("GET /api/v1/discovery/tags/{tagId}/videos");
+        member("GET /api/v1/discovery/genres/{genreId}/videos");
+        member("GET /api/v1/discovery/actors/{personId}/videos", PERSON);
+        member("GET /api/v1/discovery/directors/{personId}/videos", PERSON);
+        member("GET /api/v1/discovery/studios/{studioId}/videos");
+
+        // These check for themselves that the studio has a film the viewer may see.
+        member("GET /api/v1/studios/{studioId}");
+        member("GET /api/v1/studios/{studioId}/banner");
+        admin("PUT /api/v1/studios/{studioId}/banner");
+        admin("DELETE /api/v1/studios/{studioId}/banner");
+
+        // People
+        member("GET /api/v1/people/{personId}/profile", PERSON);
+        member("GET /api/v1/people/{personId}/profile/image", PERSON);
+        member("GET /api/v1/people/{personId}/profile/hero-image", PERSON);
+        admin("PUT /api/v1/people/{personId}/profile");
+        admin("DELETE /api/v1/people/{personId}/profile");
+        admin("PUT /api/v1/people/{personId}/profile/image");
+        admin("PUT /api/v1/people/{personId}/profile/hero-image");
+        admin("PUT /api/v1/people/{personId}/profile/{imageType:image|hero-image}/from-album");
+        admin("GET /api/v1/people/merge-preview");
+        admin("POST /api/v1/people/{personId}/merge");
+
+        // Photos
+        member("GET /api/v1/photos/collections");
+        member("GET /api/v1/photos/collections/{id}/browse", PHOTOS);
+        member("GET /api/v1/photos/collections/{id}/images", PHOTOS);
+        member("GET /api/v1/photos/collections/{id}/image", PHOTOS);
+        member("GET /api/v1/photos/collections/{id}/labels", PHOTOS);
+        member("GET /api/v1/photos/collections/{id}/album-labels", PHOTOS);
+        member("GET /api/v1/photos/search");
+        member("GET /api/v1/photos/settings");
+        member("PUT /api/v1/photos/settings");
+        member("GET /api/v1/photos/people/{personId}/albums", PERSON);
+        member("GET /api/v1/photos/favorites");
+        member("GET /api/v1/photos/favorites/keys");
+        member("PUT /api/v1/photos/favorites");
+        member("DELETE /api/v1/photos/favorites");
+        admin("POST /api/v1/photos/collections");
+        admin("PUT /api/v1/photos/collections/{id}");
+        admin("DELETE /api/v1/photos/collections/{id}");
+        admin("GET /api/v1/photos/statistics");
+        admin("GET /api/v1/photos/thumbnails");
+        admin("GET /api/v1/photos/collections/{id}/thumbnails");
+        admin("POST /api/v1/photos/collections/{id}/thumbnails");
+        admin("DELETE /api/v1/photos/collections/{id}/thumbnails");
+        admin("POST /api/v1/photos/collections/{id}/labels");
+        admin("GET /api/v1/photos/collections/{id}/label-suggestions");
+        admin("POST /api/v1/photos/collections/{id}/label-names");
+
+        // The service limits a member to their own display choices.
+        member("GET /api/v1/settings");
+        member("PUT /api/v1/settings");
+
+        member("GET /api/v1/assistant/status");
+        member("POST /api/v1/assistant/chat");
+        admin("POST /api/v1/assistant/import/confirm");
+        admin("GET /api/v1/assistant/tmdb");
+        admin("PUT /api/v1/assistant/tmdb");
+        admin("DELETE /api/v1/assistant/tmdb");
+        admin("GET /api/v1/assistant/config");
+        admin("PUT /api/v1/assistant/config");
+        admin("DELETE /api/v1/assistant/config/api-key");
+
+        admin("GET /api/v1/dashboard");
+        admin("GET /api/v1/dashboard/statistics");
+        admin("GET /api/v1/dashboard/sync-all");
+        admin("POST /api/v1/dashboard/sync-all");
+        admin("GET /api/v1/folders");
+    }
+
+    private AccessRules() {
+    }
+
+    /** The rule for a method and the route pattern Spring matched, or null if none is written. */
+    public static Rule find(String method, String pattern) {
+        return RULES.get(("HEAD".equals(method) ? "GET" : method) + " " + pattern);
+    }
+
+    static Map<String, Rule> all() {
+        return Map.copyOf(RULES);
+    }
+
+    private static void open(String route) {
+        rule(Level.PUBLIC, route);
+    }
+
+    private static void member(String route, Guard... guards) {
+        rule(Level.MEMBER, route, guards);
+    }
+
+    private static void admin(String route) {
+        rule(Level.ADMIN, route);
+    }
+
+    private static void rule(Level level, String route, Guard... guards) {
+        if (RULES.put(route, new Rule(level, List.of(guards))) != null) {
+            throw new IllegalStateException("Two rules for " + route);
+        }
+    }
+}

@@ -17,7 +17,13 @@ class StatisticsServiceTest {
 
     private final CollectionService collections = mock(CollectionService.class);
     private final StatisticsRepository repository = mock(StatisticsRepository.class);
-    private final StatisticsService service = new StatisticsService(collections, repository);
+    private final StatisticsService service = new StatisticsService(collections, repository,
+            new com.webvideoplayer.player.auth.CurrentUser());
+
+    @org.junit.jupiter.api.BeforeEach
+    void signedIn() {
+        com.webvideoplayer.player.auth.SignedIn.admin();
+    }
 
     @Test
     void noAvailableCollectionsMeansNoQueries() {
@@ -36,7 +42,7 @@ class StatisticsServiceTest {
         StatisticsDTO result = service.getStatistics(List.of("b", "unavailable"));
 
         List<String> ids = List.of("b");
-        verify(repository).findMovies(ids);
+        verify(repository).findMovies(ids, "local");
         verify(repository).findYears(ids);
         verify(repository).countTags(eq(ids), any());
         assertEquals(1, result.collections().size());
@@ -83,7 +89,7 @@ class StatisticsServiceTest {
     void everyMovieIsAnArtworkCandidate() {
         when(collections.getAllCollections()).thenReturn(List.of(
                 new Collection("a", "Small", "unused", null)));
-        when(repository.findMovies(List.of("a"))).thenReturn(java.util.stream.IntStream.range(0, 75)
+        when(repository.findMovies(List.of("a"), "local")).thenReturn(java.util.stream.IntStream.range(0, 75)
                 .mapToObj(i -> new MovieRow("m" + i, "a", "Film " + i,
                         null, null, null, null, null, null, null))
                 .toList());
@@ -100,7 +106,7 @@ class StatisticsServiceTest {
         when(collections.getAllCollections()).thenReturn(List.of(
                 new Collection("a", "Small", "unused", null),
                 new Collection("b", "Big", "unused", null)));
-        when(repository.findMovies(ids)).thenReturn(List.of(
+        when(repository.findMovies(ids, "local")).thenReturn(List.of(
                 new MovieRow("m1", "a", "Long", 9000L, 1L, 100L, "1080p", "h264", true, 9000L),
                 new MovieRow("m2", "b", "Heavy", null, 3000L, 900L, "4K", "hevc", false, 120L),
                 new MovieRow("m3", "b", "Plain", null, null, null, null, null, null, null)));

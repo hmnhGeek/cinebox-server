@@ -13,7 +13,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 
 @RestController
 @RequestMapping("/api/v1/collections/{collectionId}/videos/{mediaItemId}/gallery")
@@ -63,7 +62,7 @@ public class GalleryController {
                 .contentType(image.contentType())
                 .contentLength(image.sizeBytes())
                 .cacheControl(
-                        CacheControl.maxAge(Duration.ofHours(1))
+                        CacheControl.noCache().cachePrivate()
                                 .cachePrivate()
                 )
                 .header(

@@ -1,0 +1,62 @@
+package com.webvideoplayer.player.auth;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/** The rules for user names and passwords, and password hashing. */
+@Component
+public class Accounts {
+
+    static final int MIN_PASSWORD = 10;
+    /** BCrypt reads no further than this, so anything longer is refused rather than cut. */
+    static final int MAX_PASSWORD_BYTES = 72;
+
+    private static final Pattern USERNAME = Pattern.compile("[a-z0-9._-]{3,32}");
+
+    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+    private final String unknownUserHash = encoder.encode("no such user");
+
+    public String username(String entered) {
+        String name = entered == null ? "" : entered.trim().toLowerCase(Locale.ROOT);
+        if (!USERNAME.matcher(name).matches()) {
+            throw bad("A user name is 3 to 32 letters, numbers, dots, dashes or underscores.");
+        }
+        return name;
+    }
+
+    public String displayName(String entered, String fallback) {
+        String name = entered == null || entered.isBlank() ? fallback : entered.trim();
+        if (name.length() > 64) {
+            throw bad("A display name is at most 64 characters.");
+        }
+        return name;
+    }
+
+    public String hash(String password) {
+        if (password == null || password.length() < MIN_PASSWORD) {
+            throw bad("A password needs at least " + MIN_PASSWORD + " characters.");
+        }
+        if (password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
+            throw bad("That password is too long.");
+        }
+        return encoder.encode(password);
+    }
+
+    /** {@code user} may be null; the work done, and so the time taken, is the same. */
+    public boolean matches(String password, User user) {
+        String entered = password == null || password.getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES
+                ? "" : password;
+        boolean matches = encoder.matches(entered, user == null ? unknownUserHash : user.getPasswordHash());
+        return user != null && matches;
+    }
+
+    static ResponseStatusException bad(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+}

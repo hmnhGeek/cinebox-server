@@ -14,4 +14,6 @@ public interface PhotoFavoriteRepository extends JpaRepository<PhotoFavorite, St
             String ownerId, String collectionId, String kind, String albumPath, String fileName);
 
     void deleteByCollectionId(String collectionId);
+
+    void deleteByOwnerId(String ownerId);
 }

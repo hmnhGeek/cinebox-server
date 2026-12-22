@@ -40,12 +40,18 @@ class AssistantPhotoRoutingTest {
             llm,
             mock(MovieImportService.class),
             photos,
+            new com.webvideoplayer.player.auth.CurrentUser(),
             media,
             collections,
             mock(PersonRepository.class),
             mock(MediaFilePathResolver.class),
             JsonMapper.builder().build()
     );
+
+    @org.junit.jupiter.api.BeforeEach
+    void signedIn() {
+        com.webvideoplayer.player.auth.SignedIn.admin();
+    }
 
     @Test
     @SuppressWarnings("unchecked")
