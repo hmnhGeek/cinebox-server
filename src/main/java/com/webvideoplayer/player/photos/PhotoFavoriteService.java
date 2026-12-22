@@ -29,7 +29,7 @@ public class PhotoFavoriteService {
             int photoCount, List<CoverDTO> covers) {
     }
 
-    public record FavoritePhoto(String collectionId, String path, String albumName, String imageId,
+    public record FavoritePhoto(String collectionId, String collectionName, String path, String albumName, String imageId,
             String name, int width, int height, long sizeBytes, long modifiedAt) {
     }
 
@@ -77,7 +77,8 @@ public class PhotoFavoriteService {
                 } else if (PhotoFavorite.PHOTO.equals(favorite.getKind())) {
                     Path file = photos.resolveFile(dir, favorite.getFileName());
                     int[] size = PhotoService.dimensions(file);
-                    pictures.add(new FavoritePhoto(favorite.getCollectionId(), favorite.getAlbumPath(), name,
+                    pictures.add(new FavoritePhoto(favorite.getCollectionId(), root.collection().getName(),
+                            favorite.getAlbumPath(), name,
                             PhotoService.encode(favorite.getFileName()), favorite.getFileName(),
                             size[0], size[1], PhotoService.size(file), PhotoService.modified(file)));
                 }

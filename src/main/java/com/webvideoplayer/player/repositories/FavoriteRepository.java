@@ -38,6 +38,14 @@ public interface FavoriteRepository extends JpaRepository<Favorite, String> {
             Collection<String> collectionIds
     );
 
+    /** Rows of collection id and favourite count, in one query. */
+    @Query("""
+            SELECT f.mediaItem.collection.id, COUNT(f) FROM Favorite f
+            WHERE f.ownerId = :ownerId
+            GROUP BY f.mediaItem.collection.id
+            """)
+    List<Object[]> countPerCollectionByOwnerId(String ownerId);
+
     void deleteByOwnerIdAndMediaItem_Id(String ownerId, String mediaItemId);
 
     /** Used when a movie leaves the catalogue: removes every owner's entry. */

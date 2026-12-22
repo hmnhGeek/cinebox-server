@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.dto.FavoriteCollectionDTO;
 import com.webvideoplayer.player.dto.FavoriteDTO;
 import com.webvideoplayer.player.dto.FavoriteStatusDTO;
 import com.webvideoplayer.player.entities.Favorite;
@@ -52,9 +53,20 @@ public class FavoriteService {
 
     @Transactional(readOnly = true)
     public Page<FavoriteDTO> list(Pageable pageable) {
+        return list(pageable, null);
+    }
+
+    /** As {@link #list(Pageable)}, optionally for one collection only. */
+    @Transactional(readOnly = true)
+    public Page<FavoriteDTO> list(Pageable pageable, String collectionId) {
 
         List<String> availableCollectionIds =
-                collectionService.getAvailableCollectionIds();
+                collectionService.getAvailableCollectionIds()
+                        .stream()
+                        .filter(id -> collectionId == null
+                                || collectionId.isBlank()
+                                || id.equals(collectionId))
+                        .toList();
 
         if (availableCollectionIds.isEmpty()) {
             return Page.empty(pageable);
@@ -84,6 +96,32 @@ public class FavoriteService {
                 favorite,
                 metadataByItem.get(favorite.getMediaItem().getId())
         ));
+    }
+
+    /** The available collections that hold favourites, with how many. */
+    @Transactional(readOnly = true)
+    public List<FavoriteCollectionDTO> collections() {
+        Map<String, Long> counts = favoriteRepository
+                .countPerCollectionByOwnerId(currentUser.id())
+                .stream()
+                .collect(Collectors.toMap(
+                        row -> (String) row[0],
+                        row -> (Long) row[1]
+                ));
+
+        return collectionService.getAllCollections()
+                .stream()
+                .map(collection -> new FavoriteCollectionDTO(
+                        collection.getId(),
+                        collection.getTitle(),
+                        counts.getOrDefault(collection.getId(), 0L)
+                ))
+                .filter(entry -> entry.count() > 0)
+                .sorted(Comparator.comparing(
+                        FavoriteCollectionDTO::name,
+                        String.CASE_INSENSITIVE_ORDER
+                ))
+                .toList();
     }
 
     /** Every favourite id of the current owner, so cards can show hearts. */

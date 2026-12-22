@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.controllers;
 
+import com.webvideoplayer.player.dto.FavoriteCollectionDTO;
 import com.webvideoplayer.player.dto.FavoriteDTO;
 import com.webvideoplayer.player.dto.FavoriteStatusDTO;
 import com.webvideoplayer.player.services.impl.FavoriteService;
@@ -24,14 +25,22 @@ public class FavoriteController {
     @GetMapping
     public ResponseEntity<Page<FavoriteDTO>> list(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "60") int size
+            @RequestParam(defaultValue = "60") int size,
+            @RequestParam(required = false) String collectionId
     ) {
         return ResponseEntity.ok(favoriteService.list(
                 PageRequest.of(
                         Math.max(page, 0),
                         Math.min(Math.max(size, 1), MAX_PAGE_SIZE)
-                )
+                ),
+                collectionId
         ));
+    }
+
+    /** Collections that hold favourites, for the filter. */
+    @GetMapping("/collections")
+    public ResponseEntity<List<FavoriteCollectionDTO>> collections() {
+        return ResponseEntity.ok(favoriteService.collections());
     }
 
     /** Ids of every favourite, for showing hearts on cards. */
