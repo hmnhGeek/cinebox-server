@@ -153,6 +153,16 @@ public class AuthService {
         return new SignIn(user, newSession(userId, remember), remember);
     }
 
+    public String bio(String userId) {
+        return users.findById(userId).map(User::getBio).orElse(null);
+    }
+
+    public void changeBio(String userId, String entered) {
+        User user = users.findById(userId).orElseThrow();
+        user.setBio(accounts.bio(entered));
+        users.save(user);
+    }
+
     /** An administrator who has not yet written down a recovery code. */
     public boolean needsRecoveryCode(String userId) {
         return users.findById(userId)

@@ -58,6 +58,10 @@ public class User {
     @Column(name = "recovery_saved")
     private Boolean recoverySaved;
 
+    /** A few words about themselves, written by the person. Null when they have written none. */
+    @Column(name = "bio", length = 600)
+    private String bio;
+
     public void clearRecovery() {
         recoveryHash = null;
         recoverySaved = null;

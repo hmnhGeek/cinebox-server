@@ -34,7 +34,7 @@ public class AuthController {
     }
 
     public record Me(String id, String username, String displayName, Role role, boolean mustChangePassword,
-                     String avatar, boolean recoveryCodeNeeded) {
+                     String avatar, boolean recoveryCodeNeeded, String bio) {
     }
 
     /** {@code user} is null when nobody is signed in. */
@@ -67,7 +67,7 @@ public class AuthController {
         boolean setupNeeded = auth.setupNeeded();
         Me me = currentUser.find()
                 .map(v -> new Me(v.userId(), v.username(), v.displayName(), v.role(), v.mustChangePassword(),
-                        avatarUrl(v.userId()), auth.needsRecoveryCode(v.userId())))
+                        avatarUrl(v.userId()), auth.needsRecoveryCode(v.userId()), auth.bio(v.userId())))
                 .orElse(null);
         boolean here = isThisComputer(request);
         return new Status(setupNeeded, setupNeeded && here, here, me);
@@ -100,6 +100,15 @@ public class AuthController {
     public ResponseEntity<Me> password(@RequestBody PasswordRequest body, HttpServletRequest request) {
         return signedIn(auth.changePassword(currentUser.id(), body.currentPassword(), body.newPassword(),
                 SessionFilter.token(request), request.getRemoteAddr()));
+    }
+
+    public record BioRequest(String bio) {
+    }
+
+    @PutMapping("/bio")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeBio(@RequestBody BioRequest body) {
+        auth.changeBio(currentUser.id(), body.bio());
     }
 
     @PostMapping("/recover")
@@ -155,7 +164,7 @@ public class AuthController {
                 .header(HttpHeaders.SET_COOKIE, cookie.build().toString())
                 .body(new Me(user.getId(), user.getUsername(), user.getDisplayName(), user.roleValue(),
                         user.isMustChangePassword(), avatarUrl(user.getId()),
-                        auth.needsRecoveryCode(user.getId())));
+                        auth.needsRecoveryCode(user.getId()), user.getBio()));
     }
 
     private static ResponseCookie.ResponseCookieBuilder cookie(String value) {

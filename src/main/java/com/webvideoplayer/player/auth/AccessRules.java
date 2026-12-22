@@ -53,6 +53,7 @@ public final class AccessRules {
         admin("POST /api/v1/auth/recovery-code/saved");
         open("POST /api/v1/device/verify");
         rule(Level.OWN_ACCOUNT, "PUT /api/v1/auth/password");
+        member("PUT /api/v1/auth/bio");
 
         admin("GET /api/v1/users");
         admin("GET /api/v1/users/username-available");
