@@ -607,7 +607,7 @@ public class PhotoService {
     }
 
     /** Resolves a folder inside the collection, refusing anything that leaves it. */
-    private Path resolveDir(Path root, String rel) {
+    Path resolveDir(Path root, String rel) {
         if (rel == null || rel.isBlank()) {
             return root;
         }
@@ -618,7 +618,7 @@ public class PhotoService {
         return dir;
     }
 
-    private Path resolveFile(Path dir, String name) {
+    Path resolveFile(Path dir, String name) {
         if (name == null || name.isBlank() || name.contains("/") || name.contains("\\")
                 || name.startsWith(".") || !isImage(name)) {
             throw notFound("Photo not found");
@@ -709,7 +709,7 @@ public class PhotoService {
         return "image/jpeg";
     }
 
-    private static long modified(Path p) {
+    static long modified(Path p) {
         try {
             return Files.getLastModifiedTime(p).toMillis();
         } catch (IOException ex) {
@@ -726,7 +726,7 @@ public class PhotoService {
     }
 
     /** Width and height as the photo is meant to be seen (turned if the camera said so). */
-    private static int[] dimensions(Path file) {
+    static int[] dimensions(Path file) {
         try (ImageInputStream in = ImageIO.createImageInputStream(file.toFile())) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
             if (!readers.hasNext()) {
