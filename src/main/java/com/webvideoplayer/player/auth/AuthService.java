@@ -153,6 +153,60 @@ public class AuthService {
         return new SignIn(user, newSession(userId, remember), remember);
     }
 
+    /** An administrator who has not yet written down a recovery code. */
+    public boolean needsRecoveryCode(String userId) {
+        return users.findById(userId)
+                .map(user -> user.roleValue() == Role.ADMIN && !user.isMustChangePassword()
+                        && !Boolean.TRUE.equals(user.getRecoverySaved()))
+                .orElse(false);
+    }
+
+    /**
+     * A new code, replacing any earlier one. The password is asked for again once a code has been
+     * saved, so someone at an unlocked browser cannot swap it for their own.
+     */
+    public String newRecoveryCode(String userId, String password, String address) {
+        User user = users.findById(userId).orElseThrow();
+        if (Boolean.TRUE.equals(user.getRecoverySaved())) {
+            countTry(user.getUsername(), address);
+            if (!accounts.matches(password, user)) {
+                throw Accounts.bad("The current password is wrong.");
+            }
+            throttle.succeeded(user.getUsername(), address);
+        }
+        String code = accounts.newRecoveryCode();
+        user.setRecoveryHash(accounts.hashCode(code));
+        user.setRecoverySaved(false);
+        users.save(user);
+        return code;
+    }
+
+    public void recoveryCodeSaved(String userId) {
+        User user = users.findById(userId).orElseThrow();
+        if (user.getRecoveryHash() != null) {
+            user.setRecoverySaved(true);
+            users.save(user);
+        }
+    }
+
+    /** A forgotten password, replaced with the help of the recovery code. The code works once. */
+    public SignIn recover(String username, String code, String password, String address) {
+        String name = username == null ? "" : username.trim().toLowerCase(java.util.Locale.ROOT);
+        countTry("recovery:" + name, address);
+        User user = users.findByUsername(name).orElse(null);
+        if (!accounts.matchesCode(code, user) || user.roleValue() != Role.ADMIN || !user.isEnabled()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wrong user name or recovery code.");
+        }
+        throttle.succeeded("recovery:" + name, address);
+        user.setPasswordHash(accounts.hash(password));
+        user.setMustChangePassword(false);
+        user.clearRecovery();
+        users.save(user);
+        sessions.deleteByUserId(user.getId());
+        throttle.succeeded(name, address);
+        return new SignIn(user, newSession(user.getId(), false), false);
+    }
+
     private void countTry(String username, String address) {
         if (!throttle.tryNow(username, address)) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,

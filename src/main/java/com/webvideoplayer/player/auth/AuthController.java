@@ -34,11 +34,11 @@ public class AuthController {
     }
 
     public record Me(String id, String username, String displayName, Role role, boolean mustChangePassword,
-                     String avatar) {
+                     String avatar, boolean recoveryCodeNeeded) {
     }
 
     /** {@code user} is null when nobody is signed in. */
-    public record Status(boolean setupNeeded, boolean canSetUpHere, Me user) {
+    public record Status(boolean setupNeeded, boolean canSetUpHere, boolean thisComputer, Me user) {
     }
 
     public record SetupRequest(String username, String displayName, String password) {
@@ -53,14 +53,24 @@ public class AuthController {
     public record PasswordRequest(String currentPassword, String newPassword) {
     }
 
+    public record RecoverRequest(String username, String code, String newPassword) {
+    }
+
+    public record CodeRequest(String currentPassword) {
+    }
+
+    public record RecoveryCode(String code) {
+    }
+
     @GetMapping("/status")
     public Status status(HttpServletRequest request) {
         boolean setupNeeded = auth.setupNeeded();
         Me me = currentUser.find()
                 .map(v -> new Me(v.userId(), v.username(), v.displayName(), v.role(), v.mustChangePassword(),
-                        avatarUrl(v.userId())))
+                        avatarUrl(v.userId()), auth.needsRecoveryCode(v.userId())))
                 .orElse(null);
-        return new Status(setupNeeded, setupNeeded && isThisComputer(request), me);
+        boolean here = isThisComputer(request);
+        return new Status(setupNeeded, setupNeeded && here, here, me);
     }
 
     @PostMapping("/setup")
@@ -90,6 +100,27 @@ public class AuthController {
     public ResponseEntity<Me> password(@RequestBody PasswordRequest body, HttpServletRequest request) {
         return signedIn(auth.changePassword(currentUser.id(), body.currentPassword(), body.newPassword(),
                 SessionFilter.token(request), request.getRemoteAddr()));
+    }
+
+    @PostMapping("/recover")
+    public ResponseEntity<Me> recover(@RequestBody RecoverRequest body, HttpServletRequest request) {
+        if (!isThisComputer(request)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Use the recovery code on the computer CineBox runs on.");
+        }
+        return signedIn(auth.recover(body.username(), body.code(), body.newPassword(), request.getRemoteAddr()));
+    }
+
+    @PostMapping("/recovery-code")
+    public RecoveryCode newRecoveryCode(@RequestBody CodeRequest body, HttpServletRequest request) {
+        return new RecoveryCode(auth.newRecoveryCode(currentUser.id(), body.currentPassword(),
+                request.getRemoteAddr()));
+    }
+
+    @PostMapping("/recovery-code/saved")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void recoveryCodeSaved() {
+        auth.recoveryCodeSaved(currentUser.id());
     }
 
     @GetMapping("/avatar")
@@ -123,7 +154,8 @@ public class AuthController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie.build().toString())
                 .body(new Me(user.getId(), user.getUsername(), user.getDisplayName(), user.roleValue(),
-                        user.isMustChangePassword(), avatarUrl(user.getId())));
+                        user.isMustChangePassword(), avatarUrl(user.getId()),
+                        auth.needsRecoveryCode(user.getId())));
     }
 
     private static ResponseCookie.ResponseCookieBuilder cookie(String value) {

@@ -49,4 +49,17 @@ public class User {
     public Role roleValue() {
         return Role.ADMIN.name().equals(role) ? Role.ADMIN : Role.MEMBER;
     }
+
+    /** Administrators only: a hash of the code that can replace a forgotten password. */
+    @Column(name = "recovery_hash", length = 100)
+    private String recoveryHash;
+
+    /** True once the person has said they wrote the code down. */
+    @Column(name = "recovery_saved")
+    private Boolean recoverySaved;
+
+    public void clearRecovery() {
+        recoveryHash = null;
+        recoverySaved = null;
+    }
 }

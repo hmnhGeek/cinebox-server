@@ -542,6 +542,44 @@ class AccessTest {
 
     @Test
     @Order(9)
+    void anAdministratorRecoversAForgottenPasswordWithTheCode() throws Exception {
+        HttpResponse<String> made = call("POST", "/api/v1/users", admin,
+                "{\"username\":\"helper\",\"role\":\"ADMIN\",\"password\":\"temporary pass\"}");
+        String helper = session(changePassword(session(login("helper", "temporary pass")),
+                "temporary pass", PASSWORD));
+        assertTrue(get("/api/v1/auth/status", helper).body().contains("\"recoveryCodeNeeded\":true"));
+
+        String code = recoveryCode(call("POST", "/api/v1/auth/recovery-code", helper, "{}"));
+        assertEquals(204, call("POST", "/api/v1/auth/recovery-code/saved", helper, null).statusCode());
+        assertTrue(get("/api/v1/auth/status", helper).body().contains("\"recoveryCodeNeeded\":false"));
+        // A saved code is not replaced without the password.
+        assertEquals(400, call("POST", "/api/v1/auth/recovery-code", helper, "{}").statusCode());
+
+        assertEquals(401, recover("helper", "AAAAA-AAAAA-AAAAA-AAAAA").statusCode());
+        assertEquals(401, recover("nobody", code).statusCode());
+        HttpResponse<String> recovered = recover("helper", code.toLowerCase(Locale.ROOT).replace("-", " "));
+        session(recovered);
+        assertTrue(recovered.body().contains("\"recoveryCodeNeeded\":true"), recovered.body());
+        assertEquals(401, get("/api/v1/collections", helper).statusCode(), "other browsers are signed out");
+        session(login("helper", PASSWORD + " recovered"));
+        assertEquals(401, recover("helper", code).statusCode(), "a code works once");
+
+        assertEquals(204, call("DELETE", "/api/v1/users/" + id(made.body()), admin, null).statusCode());
+    }
+
+    private HttpResponse<String> recover(String username, String code) throws Exception {
+        return call("POST", "/api/v1/auth/recover", null, "{\"username\":\"" + username + "\",\"code\":\""
+                + code + "\",\"newPassword\":\"" + PASSWORD + " recovered\"}");
+    }
+
+    private static String recoveryCode(HttpResponse<String> response) {
+        Matcher found = Pattern.compile("\"code\":\"([A-Z0-9-]{23})\"").matcher(response.body());
+        assertTrue(found.find(), response.body());
+        return found.group(1);
+    }
+
+    @Test
+    @Order(9)
     void anUploadFromNobodyIsRefusedBeforeItIsRead() throws Exception {
         assertEquals(401, upload("/api/v1/auth/avatar", "none=1", picture()).statusCode());
         assertEquals(401, upload("/api/v1/people/x/profile/image", "none=1", picture()).statusCode());
@@ -562,7 +600,19 @@ class AccessTest {
     @Test
     @Order(11)
     void aForgottenAdminPasswordCanBeResetFromTheComputer() throws Exception {
-        String before = session(login("boss", PASSWORD));
+        // The last resort: an empty file beside the database, answered once.
+        Path request = DIR.resolve(PasswordReset.FILE);
+        Files.createFile(request);
+        passwordReset.resetIfAsked();
+        String answer = Files.readString(request);
+        Matcher written = Pattern.compile("Password:\\s+(\\S+)").matcher(answer);
+        assertTrue(written.find(), answer);
+        session(login("boss", written.group(1)));
+        passwordReset.resetIfAsked();
+        assertEquals(answer, Files.readString(request));
+        PasswordReset.Temporary first = passwordReset.resetAdmin().orElseThrow();
+        String restored = session(login("boss", first.password()));
+        String before = session(changePassword(restored, first.password(), PASSWORD));
         PasswordReset.Temporary temporary = passwordReset.resetAdmin().orElseThrow();
 
         assertEquals("boss", temporary.username());

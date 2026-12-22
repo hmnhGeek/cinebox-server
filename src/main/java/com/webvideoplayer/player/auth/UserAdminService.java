@@ -70,6 +70,9 @@ public class UserAdminService {
         user.setDisplayName(accounts.displayName(displayName, user.getDisplayName()));
         user.setRole(newRole.name());
         user.setEnabled(newEnabled);
+        if (newRole != Role.ADMIN) {
+            user.clearRecovery();
+        }
         if (signOut) {
             sessions.deleteByUserId(id);
         }

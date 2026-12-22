@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -16,6 +17,11 @@ public class Accounts {
     static final int MIN_PASSWORD = 10;
     /** BCrypt reads no further than this, so anything longer is refused rather than cut. */
     static final int MAX_PASSWORD_BYTES = 72;
+
+    /** No look-alikes (0 and O, 1, I and L), as the code is copied by hand. */
+    private static final String CODE_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+    private final SecureRandom random = new SecureRandom();
 
     private static final Pattern USERNAME = Pattern.compile("[a-z0-9._-]{3,32}");
 
@@ -54,6 +60,35 @@ public class Accounts {
                 ? "" : password;
         boolean matches = encoder.matches(entered, user == null ? unknownUserHash : user.getPasswordHash());
         return user != null && matches;
+    }
+
+    /** Twenty characters in four groups, about 99 bits. */
+    public String newRecoveryCode() {
+        StringBuilder code = new StringBuilder();
+        for (int i = 0; i < 20; i++) {
+            if (i > 0 && i % 5 == 0) {
+                code.append('-');
+            }
+            code.append(CODE_LETTERS.charAt(random.nextInt(CODE_LETTERS.length())));
+        }
+        return code.toString();
+    }
+
+    public String hashCode(String code) {
+        return encoder.encode(plain(code));
+    }
+
+    /** Spaces, dashes and small letters do not matter. {@code user} may be null. */
+    public boolean matchesCode(String code, User user) {
+        String stored = user == null ? null : user.getRecoveryHash();
+        String entered = plain(code);
+        boolean matches = encoder.matches(entered.length() > 40 ? "" : entered,
+                stored == null ? unknownUserHash : stored);
+        return stored != null && matches;
+    }
+
+    private static String plain(String code) {
+        return code == null ? "" : code.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
     }
 
     static ResponseStatusException bad(String message) {

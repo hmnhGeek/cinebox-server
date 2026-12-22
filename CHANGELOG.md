@@ -11,7 +11,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 - Watch progress, watched state, favourites and display settings are kept for each person. Previews, sync and thumbnails stay shared, and only an administrator starts them.
 - New accounts and reset passwords are temporary and must be changed at the next sign-in. Wrong passwords are limited, when signing in and when changing a password, even if many are sent at once. Changing a password keeps the "Keep me signed in" choice.
 - Uploads from someone who is not signed in are refused before the file is read.
-- `cinebox.reset-admin-password=true` gives the first administrator a temporary password when a server run from source starts.
+- Administrators get a recovery code, shown once and stored only as a hash, to set a new password on the computer CineBox runs on.
+- As a last resort, an empty `reset-admin-password.txt` beside the database gives the first administrator a temporary password at the next start.
 
 ### Changed
 - Every request except signing in needs a session, and a change is accepted only from CineBox's own pages.

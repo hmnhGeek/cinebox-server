@@ -136,7 +136,9 @@ Run individual test classes. `PlayerApplicationTests` starts the whole applicati
 - There is no web endpoint for turning LAN mode on or reading the code. A server started from source therefore stays on this computer.
 - Requests from this computer are never asked for a code. A proxy running on it, such as `vite --host`, passes other devices off as this computer, so do not open one to the network.
 - Everyone signs in. Administrators manage everything; members watch only the collections they are given. Passwords are stored as BCrypt hashes, and only a hash of each session is kept.
-- The first administrator can be created only on the computer itself. If its password is forgotten, use **Reset admin password** in the tray menu, or start a server run from source once with `--cinebox.reset-admin-password=true`.
+- The first administrator can be created only on the computer itself.
+- Each administrator saves a one-time recovery code, which sets a new password from the sign-in screen on the computer CineBox runs on.
+- Last resort, when the password and code are both lost: create an empty file named `reset-admin-password.txt` in the folder that holds the database and start CineBox again. It writes a temporary password for the first administrator into that file. Anyone who can write to that folder can do this.
 - Each route is listed in `auth/AccessRules`; one that is not listed is for administrators only.
 - LAN mode is plain HTTP. Use it on a network you trust and do not expose it to the internet.
 - Keep your database key file private. Without it the database cannot be opened.
