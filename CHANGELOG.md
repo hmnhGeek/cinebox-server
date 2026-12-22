@@ -8,6 +8,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 - Profile pictures. People set their own, and an administrator can set anyone's. They are stored encrypted, like actor pictures, in a `user-profiles` folder beside `person-profiles`.
 - User accounts, now required. The first start (or the first after upgrading) asks for an administrator account, which can only be created on the computer CineBox runs on. Favourites and watch history saved before stay with that account.
 - A summary of what each person has watched, for the new profile page, limited to the collections they can open.
+- Administrators can change a user name, their own included, to any free one.
 - Two roles. Administrators manage everything. Members watch the movie and photo collections they are given; new collections are hidden from them until then, and everything outside their collections is absent from lists, search, artwork and the assistant.
 - Watch progress, watched state, favourites and display settings are kept for each person. Previews, sync and thumbnails stay shared, and only an administrator starts them.
 - New accounts and reset passwords are temporary and must be changed at the next sign-in. Wrong passwords are limited, when signing in and when changing a password, even if many are sent at once. Changing a password keeps the "Keep me signed in" choice.

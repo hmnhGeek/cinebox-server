@@ -660,6 +660,26 @@ class AccessTest {
     }
 
     @Test
+    @Order(8)
+    void anAdministratorCanRenameSomeoneToAFreeUserName() throws Exception {
+        userAdmin.create("taken.name", "Taken", Role.MEMBER, PASSWORD);
+        String id = userAdmin.create("rename.me", "Rename", Role.MEMBER, PASSWORD).id();
+        String check = "/api/v1/users/username-available?id=" + id + "&username=";
+
+        assertTrue(get(check + "Taken.Name", admin).body().contains("false"));
+        assertTrue(get(check + "fresh.name", admin).body().contains("true"));
+        assertTrue(get(check + "rename.me", admin).body().contains("true"));
+        assertEquals(400, get(check + "no", admin).statusCode());
+        assertEquals(403, get(check + "fresh.name", member).statusCode());
+        assertEquals(401, get(check + "fresh.name", null).statusCode());
+
+        assertEquals(409, call("PUT", "/api/v1/users/" + id, admin, "{\"username\":\"taken.name\"}").statusCode());
+        assertEquals(200, call("PUT", "/api/v1/users/" + id, admin, "{\"username\":\"Fresh.Name\"}").statusCode());
+        assertEquals(401, login("rename.me", PASSWORD).statusCode());
+        assertEquals(200, login("fresh.name", PASSWORD).statusCode());
+    }
+
+    @Test
     @Order(900)
     void aScanLetsOthersSaveWhileItRuns() throws Exception {
         Path folder = Files.createDirectories(DIR.resolve("long-scan"));

@@ -55,6 +55,7 @@ public final class AccessRules {
         rule(Level.OWN_ACCOUNT, "PUT /api/v1/auth/password");
 
         admin("GET /api/v1/users");
+        admin("GET /api/v1/users/username-available");
         admin("POST /api/v1/users");
         admin("PUT /api/v1/users/{id}");
         admin("DELETE /api/v1/users/{id}");

@@ -59,7 +59,14 @@ public class UserAdminService {
         return toAccount(users.save(user));
     }
 
-    public Account update(String id, String displayName, Role role, Boolean enabled) {
+    public boolean usernameAvailable(String entered, String id) {
+        return users.findByUsername(accounts.username(entered))
+                .map(holder -> holder.getId().equals(id))
+                .orElse(true);
+    }
+
+    /** A null {@code username} leaves it as it is. */
+    public Account update(String id, String username, String displayName, Role role, Boolean enabled) {
         User user = find(id);
         Role newRole = role == null ? user.roleValue() : role;
         boolean newEnabled = enabled == null ? user.isEnabled() : enabled;
@@ -67,6 +74,13 @@ public class UserAdminService {
             keepAnAdmin(user);
         }
         boolean signOut = newRole != user.roleValue() || !newEnabled;
+        if (username != null) {
+            String name = accounts.username(username);
+            if (!usernameAvailable(name, id)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "That user name is taken.");
+            }
+            user.setUsername(name);
+        }
         user.setDisplayName(accounts.displayName(displayName, user.getDisplayName()));
         user.setRole(newRole.name());
         user.setEnabled(newEnabled);

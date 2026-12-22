@@ -22,7 +22,7 @@ public class UserController {
     public record CreateRequest(String username, String displayName, Role role, String password) {
     }
 
-    public record UpdateRequest(String displayName, Role role, Boolean enabled) {
+    public record UpdateRequest(String username, String displayName, Role role, Boolean enabled) {
     }
 
     public record PasswordRequest(String password) {
@@ -38,6 +38,16 @@ public class UserController {
         return users.list();
     }
 
+    public record Availability(boolean available) {
+    }
+
+    /** {@code id} is the account being renamed, whose own name counts as free. */
+    @GetMapping("/username-available")
+    public Availability usernameAvailable(@RequestParam String username,
+                                          @RequestParam(required = false) String id) {
+        return new Availability(users.usernameAvailable(username, id));
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public UserAdminService.Account create(@RequestBody CreateRequest body) {
@@ -46,7 +56,7 @@ public class UserController {
 
     @PutMapping("/{id}")
     public UserAdminService.Account update(@PathVariable String id, @RequestBody UpdateRequest body) {
-        return users.update(id, body.displayName(), body.role(), body.enabled());
+        return users.update(id, body.username(), body.displayName(), body.role(), body.enabled());
     }
 
     @DeleteMapping("/{id}")
