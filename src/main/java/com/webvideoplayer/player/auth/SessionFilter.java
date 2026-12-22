@@ -10,11 +10,11 @@ import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.webvideoplayer.player.db.WriteTurns;
 import java.io.IOException;
+import java.util.regex.Pattern;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Works out who is asking, for the length of one request. It refuses nothing on grounds of who
@@ -27,12 +27,15 @@ public class SessionFilter extends OncePerRequestFilter {
 
     public static final String COOKIE = "CINEBOX_SESSION";
 
-    private final AuthService auth;
-    /** SQLite takes one writer; the frequent small writes of several people take turns. */
-    private final ReentrantLock smallWrites = new ReentrantLock(true);
+    /** Adding or removing a collection, but not the long jobs under it. */
+    private static final Pattern COLLECTION = Pattern.compile("/api/v1/collections(/[0-9a-fA-F-]{36})?");
 
-    public SessionFilter(AuthService auth) {
+    private final AuthService auth;
+    private final WriteTurns turns;
+
+    public SessionFilter(AuthService auth, WriteTurns turns) {
         this.auth = auth;
+        this.turns = turns;
     }
 
     @Override
@@ -45,7 +48,7 @@ public class SessionFilter extends OncePerRequestFilter {
         boolean locked = false;
         try {
             if (changes(request) && isSmallWrite(request.getRequestURI())) {
-                locked = lock();
+                locked = turns.tryTake();
             }
             Viewer viewer = auth.viewer(token(request));
             if (viewer != null) {
@@ -62,23 +65,20 @@ public class SessionFilter extends OncePerRequestFilter {
         } finally {
             CurrentUser.clear();
             if (locked) {
-                smallWrites.unlock();
+                turns.release();
             }
         }
     }
 
-    private boolean lock() {
-        try {
-            return smallWrites.tryLock(5, TimeUnit.SECONDS);
-        } catch (InterruptedException ex) {
-            Thread.currentThread().interrupt();
-            return false;
-        }
-    }
-
+    /**
+     * Short database writes. Requests that can run long (imports, uploads, the assistant) stay
+     * out, or everyone else would wait for them.
+     */
     private static boolean isSmallWrite(String uri) {
         return uri.startsWith("/api/v1/playback") || uri.startsWith("/api/v1/favorites")
-                || uri.startsWith("/api/v1/photos/favorites");
+                || uri.startsWith("/api/v1/photos/favorites") || uri.startsWith("/api/v1/auth/")
+                || uri.startsWith("/api/v1/users") || uri.startsWith("/api/v1/settings")
+                || COLLECTION.matcher(uri).matches();
     }
 
     private static boolean changes(HttpServletRequest request) {

@@ -32,7 +32,9 @@ import com.webvideoplayer.player.repositories.TagRepository;
 import com.webvideoplayer.player.utils.VideoDurationUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import com.webvideoplayer.player.db.WriteTurns;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -77,13 +79,17 @@ public class MediaCatalogSyncService {
     private final TagRepository tagRepository;
 
     private final VideoScannerService videoScannerService;
+    private final PlatformTransactionManager transactions;
+    private final WriteTurns turns;
 
-    @Transactional(rollbackFor = IOException.class)
     public void synchronizeCollection(String collectionId) throws IOException {
         synchronizeCollection(collectionId, (processed, total) -> {});
     }
 
-    @Transactional(rollbackFor = IOException.class)
+    /**
+     * Saves one movie folder at a time. One transaction for the whole scan would hold the
+     * database for minutes, and nobody else could save anything meanwhile.
+     */
     public void synchronizeCollection(
             String collectionId,
             BiConsumer<Integer, Integer> progressCallback
@@ -153,23 +159,8 @@ public class MediaCatalogSyncService {
 
                 discoveredPaths.add(relativePath);
 
-                MediaItem item = existingByPath.get(relativePath);
-
-                /*
-                 * Metadata import is deliberately limited to newly
-                 * discovered movies.
-                 *
-                 * Existing SQLite metadata is authoritative during an
-                 * ordinary collection sync. Changes to an existing NFO
-                 * must be imported through an explicit re-import action.
-                 */
-                boolean newItem = item == null;
-
-                if (newItem) {
-                    item = new MediaItem();
-                    item.setCollection(collection);
-                    item.setRelativePath(relativePath);
-                }
+                MediaItem known = existingByPath.get(relativePath);
+                boolean newItem = known == null;
 
                 FileTime fileTime = Files.getLastModifiedTime(videoFile);
 
@@ -178,18 +169,21 @@ public class MediaCatalogSyncService {
 
                 boolean videoChanged =
                         newItem
-                                || item.getLastModifiedAt() == null
-                                || item.getFileSizeBytes() == null
-                                || !item.getLastModifiedAt().equals(modifiedAt)
-                                || item.getFileSizeBytes() != fileSize;
+                                || known.getLastModifiedAt() == null
+                                || known.getFileSizeBytes() == null
+                                || !known.getLastModifiedAt().equals(modifiedAt)
+                                || known.getFileSizeBytes() != fileSize;
 
                 VideoMetadata metadata = null;
 
                 /*
-                 * Do not parse NFO files for existing movies.
+                 * Metadata import is deliberately limited to newly
+                 * discovered movies.
                  *
-                 * For a new movie, import metadata only when an NFO file
-                 * is present. A movie without an NFO is still indexed.
+                 * Existing SQLite metadata is authoritative during an
+                 * ordinary collection sync. Changes to an existing NFO
+                 * must be imported through an explicit re-import action.
+                 * A movie without an NFO is still indexed.
                  */
                 if (newItem
                         && videoScannerService.hasNfoFile(
@@ -207,19 +201,8 @@ public class MediaCatalogSyncService {
                     }
                 }
 
-                String title;
-
-                if (newItem) {
-                    title = resolveTitle(metadata, movieFolder);
-                } else {
-                    // Never replace an existing SQLite title from NFO.
-                    title = item.getTitle();
-                }
-
-                item.setTitle(title);
-                item.setFileSizeBytes(fileSize);
-                item.setLastModifiedAt(modifiedAt);
-                item.setLastScannedAt(Instant.now());
+                // Read before taking a turn, as it can be slow.
+                Long durationSeconds = null;
 
                 if (videoChanged) {
                     try {
@@ -227,7 +210,7 @@ public class MediaCatalogSyncService {
                                 VideoDurationUtils.getDuration(videoFile);
 
                         if (Double.isFinite(duration) && duration > 0) {
-                            item.setDurationSeconds(Math.round(duration));
+                            durationSeconds = Math.round(duration);
                         }
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
@@ -240,14 +223,49 @@ public class MediaCatalogSyncService {
                     }
                 }
 
-                item = mediaItemRepository.save(item);
+                VideoMetadata found = metadata;
+                Long seconds = durationSeconds;
 
-                /*
-                 * This is the only automatic NFO-to-SQLite import path.
-                 * Existing movies are intentionally excluded.
-                 */
-                if (newItem && metadata != null) {
-                    synchronizeMetadata(item, metadata);
+                boolean stillThere = write(collectionId, () -> {
+                    MediaItem item;
+
+                    if (newItem) {
+                        item = new MediaItem();
+                        item.setCollection(collection);
+                        item.setRelativePath(relativePath);
+                        item.setTitle(resolveTitle(found, movieFolder));
+                    } else {
+                        // Read again: it may have been edited since the scan began.
+                        // Its title is never replaced from the NFO.
+                        item = mediaItemRepository.findById(known.getId())
+                                .orElse(null);
+
+                        if (item == null) {
+                            return;
+                        }
+                    }
+
+                    item.setFileSizeBytes(fileSize);
+                    item.setLastModifiedAt(modifiedAt);
+                    item.setLastScannedAt(Instant.now());
+
+                    if (seconds != null) {
+                        item.setDurationSeconds(seconds);
+                    }
+
+                    item = mediaItemRepository.save(item);
+
+                    /*
+                     * This is the only automatic NFO-to-SQLite import path.
+                     * Existing movies are intentionally excluded.
+                     */
+                    if (newItem && found != null) {
+                        synchronizeMetadata(item, found);
+                    }
+                });
+
+                if (!stillThere) {
+                    return;
                 }
 
             } catch (IOException e) {
@@ -282,15 +300,63 @@ public class MediaCatalogSyncService {
             return;
         }
 
-        for (MediaItem existing : existingItems) {
-            String relativePath = normalizeRelativePath(
-                    existing.getRelativePath()
-            );
+        List<String> gone = existingItems.stream()
+                .filter(existing -> !discoveredPaths.contains(
+                        normalizeRelativePath(existing.getRelativePath())))
+                .map(MediaItem::getId)
+                .toList();
 
-            if (!discoveredPaths.contains(relativePath)) {
-                deleteIndexedItem(existing);
+        if (!gone.isEmpty()) {
+            write(collectionId, () -> gone.forEach(id ->
+                    mediaItemRepository.findById(id)
+                            .ifPresent(this::deleteIndexedItem)));
+        }
+    }
+
+    /**
+     * One transaction, in turn with other writers. False, with nothing written, when the
+     * collection has been removed since the scan began.
+     */
+    private boolean write(String collectionId, Runnable work) {
+        for (int attempt = 1; ; attempt++) {
+            turns.take();
+
+            try {
+                return Boolean.TRUE.equals(
+                        new TransactionTemplate(transactions).execute(status -> {
+                            if (!collectionRepository.existsById(collectionId)) {
+                                return false;
+                            }
+
+                            work.run();
+                            return true;
+                        }));
+            } catch (RuntimeException e) {
+                // A writer outside the turns got there first; the attempt was rolled back.
+                if (attempt >= 20 || !isBusy(e)) {
+                    throw e;
+                }
+            } finally {
+                turns.release();
+            }
+
+            try {
+                Thread.sleep(250);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Collection scan was interrupted", e);
             }
         }
+    }
+
+    private static boolean isBusy(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (String.valueOf(cause.getMessage()).contains("SQLITE_BUSY")) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void synchronizeMetadata(

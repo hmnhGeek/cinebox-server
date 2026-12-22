@@ -84,6 +84,8 @@ public class UserAdminService {
         User user = find(id);
         user.setPasswordHash(accounts.hash(password));
         user.setMustChangePassword(true);
+        // A code made by whoever had the old password must not outlive it.
+        user.clearRecovery();
         users.save(user);
         sessions.deleteByUserId(id);
     }

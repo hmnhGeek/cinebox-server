@@ -14,6 +14,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 - Administrators get a recovery code, shown once and stored only as a hash, to set a new password on the computer CineBox runs on.
 - As a last resort, an empty `reset-admin-password.txt` beside the database gives the first administrator a temporary password at the next start.
 
+### Fixed
+- A long collection scan no longer makes other saving fail with "database is locked". It saves one movie at a time, so new movies appear as they are found, and watch progress, favourites and new collections can be saved meanwhile.
+- Resetting an administrator's password also ends their old recovery code.
+
 ### Changed
 - Every request except signing in needs a session, and a change is accepted only from CineBox's own pages.
 

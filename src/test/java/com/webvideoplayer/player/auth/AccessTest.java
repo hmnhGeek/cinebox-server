@@ -4,6 +4,7 @@ import com.webvideoplayer.player.ai.LlmProvider;
 import com.webvideoplayer.player.entities.*;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.repositories.*;
+import com.webvideoplayer.player.services.impl.MediaCatalogSyncService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
@@ -29,6 +30,8 @@ import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -95,6 +98,9 @@ class AccessTest {
     /** Stands in for the AI service, so what would be sent to it can be read. */
     @MockitoBean LlmProvider llm;
     @Autowired PasswordReset passwordReset;
+    @Autowired MediaCatalogSyncService catalog;
+    @Autowired UserRepository accounts;
+    @Autowired UserAdminService userAdmin;
 
     private final HttpClient http = HttpClient.newHttpClient();
 
@@ -642,4 +648,82 @@ class AccessTest {
         }
         assertEquals(429, login("boss", PASSWORD).statusCode());
     }
+
+    @Test
+    @Order(900)
+    void aScanLetsOthersSaveWhileItRuns() throws Exception {
+        Path folder = Files.createDirectories(DIR.resolve("long-scan"));
+        for (int i = 1; i <= 3; i++) {
+            film(folder, "Scanned " + i);
+        }
+        Collection made = collections.save(new Collection(null, "Long scan", folder.toString(), "t"));
+        var other = Executors.newSingleThreadExecutor();
+        try {
+            // After each movie, someone else writes. This fails while the scan holds the database.
+            catalog.synchronizeCollection(made.getId(), (done, total) -> write(other, "Saved " + done));
+            assertEquals(3, items.findByCollection_IdOrderByTitleAsc(made.getId()).size());
+
+            Files.delete(folder.resolve("Scanned 2").resolve("Scanned 2.mp4"));
+            Files.delete(folder.resolve("Scanned 2"));
+            catalog.synchronizeCollection(made.getId(), (done, total) -> write(other, "Again " + done));
+            assertEquals(List.of("Scanned 1", "Scanned 3"), items.findByCollection_IdOrderByTitleAsc(made.getId())
+                    .stream().map(MediaItem::getTitle).toList());
+
+            // Removed during a scan: nothing more is saved under it.
+            film(folder, "Scanned 4");
+            film(folder, "Scanned 5");
+            catalog.synchronizeCollection(made.getId(), (done, total) -> {
+                if (done == 3) {
+                    transaction.executeWithoutResult(status -> {
+                        items.deleteAll(items.findByCollection_IdOrderByTitleAsc(made.getId()));
+                        collections.deleteById(made.getId());
+                    });
+                }
+            });
+            assertTrue(items.findByCollection_IdOrderByTitleAsc(made.getId()).isEmpty());
+        } finally {
+            other.shutdownNow();
+        }
+    }
+
+    private void film(Path collection, String name) throws IOException {
+        Path film = Files.createDirectories(collection.resolve(name));
+        // The scan reads each duration, so this must be real media: one second of silence.
+        // The reader goes by the content, not the name.
+        ByteBuffer wave = ByteBuffer.allocate(8044).order(ByteOrder.LITTLE_ENDIAN);
+        wave.put("RIFF".getBytes()).putInt(8036).put("WAVEfmt ".getBytes()).putInt(16)
+                .putShort((short) 1).putShort((short) 1).putInt(8000).putInt(8000)
+                .putShort((short) 1).putShort((short) 8).put("data".getBytes()).putInt(8000);
+        Files.write(film.resolve(name + ".mp4"), wave.array());
+    }
+
+    private void write(java.util.concurrent.ExecutorService other, String name) {
+        try {
+            other.submit(() -> {
+                Tag tag = new Tag();
+                tag.setName(name);
+                tag.setNormalizedName(name.toLowerCase(Locale.ROOT));
+                tags.save(tag);
+            }).get();
+        } catch (Exception ex) {
+            throw new AssertionError(ex);
+        }
+    }
+
+    @Test
+    @Order(901)
+    void resettingAnAdministratorsPasswordDropsTheirRecoveryCode() {
+        var account = userAdmin.create("second.admin", "Second", Role.ADMIN, PASSWORD);
+        User user = accounts.findById(account.id()).orElseThrow();
+        user.setRecoveryHash("a hash of an old code");
+        user.setRecoverySaved(true);
+        accounts.save(user);
+
+        userAdmin.resetPassword(account.id(), "another long password");
+
+        User after = accounts.findById(account.id()).orElseThrow();
+        assertNull(after.getRecoveryHash());
+        assertNull(after.getRecoverySaved());
+    }
+
 }
