@@ -1,0 +1,99 @@
+package com.webvideoplayer.player.services.impl;
+
+import com.webvideoplayer.player.config.PersonProfileStorageProperties;
+import com.webvideoplayer.player.entities.MediaItem;
+import com.webvideoplayer.player.entities.Studio;
+import com.webvideoplayer.player.repositories.MediaItemRepository;
+import com.webvideoplayer.player.repositories.StudioRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class StudioBannerServiceTest {
+
+    @TempDir
+    Path temp;
+
+    private final MediaItemRepository items = mock(MediaItemRepository.class);
+    private final CollectionService collections = mock(CollectionService.class);
+    private StudioBannerService service;
+    private Path root;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        root = Files.createDirectory(temp.resolve("profiles"));
+        Files.writeString(root.resolve(".cinebox-profile-storage"), "x");
+        PersonProfileStorageProperties properties = new PersonProfileStorageProperties();
+        properties.setRoot(root);
+        properties.setKeyFile(temp.resolve("keys").resolve("k.key"));
+
+        Studio studio = new Studio();
+        studio.setId("s1");
+        studio.setName("Aurora");
+        StudioRepository studios = mock(StudioRepository.class);
+        when(studios.findById("s1")).thenReturn(Optional.of(studio));
+
+        service = new StudioBannerService(studios, items, collections,
+                new PersonProfileStorageService(properties, new ProfileImageCipher(properties)));
+    }
+
+    private void filmsAvailable(boolean available) {
+        when(collections.getAvailableCollectionIds()).thenReturn(List.of("c1"));
+        when(items.findVideosByStudio(any(), any(), any())).thenReturn(
+                new PageImpl<>(available ? List.of(new MediaItem()) : List.<MediaItem>of()));
+    }
+
+    private static MockMultipartFile png() throws Exception {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_RGB), "png", out);
+        return new MockMultipartFile("file", "a.png", "image/png", out.toByteArray());
+    }
+
+    private Path onlyFolder() throws Exception {
+        try (var entries = Files.list(root)) {
+            return entries.filter(Files::isDirectory).findFirst().orElse(null);
+        }
+    }
+
+    @Test
+    void uploadedBannerCanBeReadAndRemoved() throws Exception {
+        filmsAvailable(true);
+        assertNull(service.get("s1").bannerUrl());
+
+        assertEquals("/api/v1/studios/s1/banner", service.upload("s1", png()).bannerUrl());
+        assertEquals("image/png", service.read("s1").contentType());
+
+        // On disk it looks like an actor backdrop and nothing names the studio.
+        Path folder = onlyFolder();
+        assertTrue(folder.getFileName().toString()
+                .matches("[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}"));
+        assertTrue(Files.isRegularFile(folder.resolve("hero.cbx")));
+
+        assertNull(service.remove("s1").bannerUrl());
+        assertFalse(Files.exists(folder));
+    }
+
+    @Test
+    void studioWithoutAvailableFilmsIsNotFound() throws Exception {
+        filmsAvailable(false);
+        assertThrows(ResponseStatusException.class, () -> service.get("s1"));
+        assertThrows(ResponseStatusException.class, () -> service.read("s1"));
+        assertThrows(ResponseStatusException.class, () -> service.upload("s1", png()));
+        assertNull(onlyFolder());
+    }
+}

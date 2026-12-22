@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- Custom studio banners: upload, replace or remove a picture for a studio. It is stored exactly like an actor backdrop, encrypted and under unreadable names (no database change) and is only reachable while the studio has films in an available collection. Movie files are never touched.
 - Tests for the favourites collection filter.
 - Favourite films can be listed for one collection, and the collections that hold favourites can be fetched with their counts.
 - Favourite photos and albums, kept per owner in their own new table (existing data is untouched). Entries on an unavailable drive are hidden, not forgotten, and are removed with their photo collection. Only database rows are written; photos are never changed.
