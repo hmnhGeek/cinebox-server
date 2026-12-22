@@ -1,6 +1,8 @@
 package com.webvideoplayer.player.services;
 
+import com.webvideoplayer.player.dto.FavoriteCollectionDTO;
 import com.webvideoplayer.player.dto.FavoriteStatusDTO;
+import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.entities.Favorite;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.repositories.FavoriteRepository;
@@ -11,6 +13,7 @@ import com.webvideoplayer.player.services.impl.CurrentUser;
 import com.webvideoplayer.player.services.impl.FavoriteService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -91,5 +94,56 @@ class FavoriteServiceTest {
         verify(favorites, never())
                 .findByOwnerIdAndMediaItem_Collection_IdInOrderByCreatedAtDesc(
                         any(), any(), any());
+    }
+
+    @Test
+    void listForOneCollectionQueriesOnlyThatCollection() {
+        when(collections.getAvailableCollectionIds())
+                .thenReturn(List.of("a", "b"));
+        when(favorites
+                .findByOwnerIdAndMediaItem_Collection_IdInOrderByCreatedAtDesc(
+                        any(), any(), any()))
+                .thenReturn(Page.empty());
+
+        service.list(PageRequest.of(0, 10), "b");
+
+        verify(favorites)
+                .findByOwnerIdAndMediaItem_Collection_IdInOrderByCreatedAtDesc(
+                        "local", List.of("b"), PageRequest.of(0, 10));
+    }
+
+    @Test
+    void anUnavailableCollectionCannotBeAskedFor() {
+        when(collections.getAvailableCollectionIds()).thenReturn(List.of("a"));
+
+        assertTrue(service.list(PageRequest.of(0, 10), "locked").isEmpty());
+        verify(favorites, never())
+                .findByOwnerIdAndMediaItem_Collection_IdInOrderByCreatedAtDesc(
+                        any(), any(), any());
+    }
+
+    @Test
+    void onlyAvailableCollectionsWithFavouritesAreOfferedByName() {
+        when(favorites.countPerCollectionByOwnerId("local")).thenReturn(List.of(
+                new Object[]{"z", 2L},
+                new Object[]{"a", 1L},
+                new Object[]{"locked", 5L}));
+        List<Collection> available = List.of(
+                collection("z", "Zulu"),
+                collection("a", "alpha"),
+                collection("e", "Empty"));
+        when(collections.getAllCollections()).thenReturn(available);
+
+        assertEquals(
+                List.of(new FavoriteCollectionDTO("a", "alpha", 1),
+                        new FavoriteCollectionDTO("z", "Zulu", 2)),
+                service.collections());
+    }
+
+    private static Collection collection(String id, String title) {
+        Collection collection = new Collection();
+        collection.setId(id);
+        collection.setTitle(title);
+        return collection;
     }
 }
