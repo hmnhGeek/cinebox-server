@@ -8,6 +8,7 @@ import com.webvideoplayer.player.entities.MediaItemTag;
 import com.webvideoplayer.player.entities.MediaMetadata;
 import com.webvideoplayer.player.entities.MediaTechnicalInfo;
 import com.webvideoplayer.player.repositories.CollectionRepository;
+import com.webvideoplayer.player.repositories.FavoriteRepository;
 import com.webvideoplayer.player.repositories.MediaItemNfoStatusRepository;
 import com.webvideoplayer.player.repositories.MediaItemPersonRepository;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
@@ -61,6 +62,7 @@ public class CollectionService {
     private final MediaItemTagRepository mediaItemTagRepository;
     private final MediaTechnicalInfoRepository mediaTechnicalInfoRepository;
     private final PlaybackProgressRepository playbackProgressRepository;
+    private final FavoriteRepository favoriteRepository;
     private final MediaItemNfoStatusRepository mediaItemNfoStatusRepository;
 
     public Collection addCollection(
@@ -133,6 +135,7 @@ public class CollectionService {
             String itemId = item.getId();
 
             playbackProgressRepository.deleteByMediaItem_Id(itemId);
+            favoriteRepository.deleteByMediaItem_Id(itemId);
             mediaItemPersonRepository.deleteByMediaItem_Id(itemId);
             mediaItemTagRepository.deleteByMediaItem_Id(itemId);
             mediaTechnicalInfoRepository.deleteByMediaItem_Id(itemId);
