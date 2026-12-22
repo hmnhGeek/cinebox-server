@@ -32,17 +32,24 @@ public class LoginThrottle {
         this.clock = clock;
     }
 
-    public synchronized boolean isBlocked(String username, String address) {
+    /**
+     * Whether another password may be tried now. The try is counted here, before the password is
+     * looked at, so tries sent together cannot all get through; {@link #succeeded} takes it back.
+     */
+    public synchronized boolean tryNow(String username, String address) {
         forgetOld();
+        if (isBlocked(username, address)) {
+            return false;
+        }
+        failures.add(new Failure(username, address, clock.instant()));
+        return true;
+    }
+
+    private boolean isBlocked(String username, String address) {
         long fromAddress = failures.stream().filter(f -> f.address().equals(address)).count();
         long forName = failures.stream()
                 .filter(f -> f.address().equals(address) && f.username().equals(username)).count();
         return forName >= MAX_PER_NAME_AND_ADDRESS || fromAddress >= MAX_PER_ADDRESS;
-    }
-
-    public synchronized void failed(String username, String address) {
-        forgetOld();
-        failures.add(new Failure(username, address, clock.instant()));
     }
 
     public synchronized void succeeded(String username, String address) {

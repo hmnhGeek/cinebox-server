@@ -39,7 +39,7 @@ public class AuthService {
 
     private final SecureRandom random = new SecureRandom();
 
-    public record SignIn(User user, String token) {
+    public record SignIn(User user, String token, boolean remembered) {
     }
 
     public boolean setupNeeded() {
@@ -68,7 +68,7 @@ public class AuthService {
             oldProgress.findAll().forEach(this::carryOver);
             users.save(admin);
         });
-        return new SignIn(admin, newSession(admin.getId(), REMEMBERED));
+        return new SignIn(admin, newSession(admin.getId(), true), true);
     }
 
     private void carryOver(PlaybackProgress old) {
@@ -87,20 +87,16 @@ public class AuthService {
 
     public SignIn signIn(String username, String password, boolean remember, String address) {
         String name = username == null ? "" : username.trim().toLowerCase(java.util.Locale.ROOT);
-        if (throttle.isBlocked(name, address)) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                    "Too many wrong passwords. Wait 10 minutes, then try again.");
-        }
+        countTry(name, address);
         User user = users.findByUsername(name).orElse(null);
         if (!accounts.matches(password, user) || !user.isEnabled()) {
-            throttle.failed(name, address);
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Wrong user name or password.");
         }
         throttle.succeeded(name, address);
         user.setLastLoginAt(Instant.now());
         users.save(user);
         sessions.deleteByExpiresAtBefore(Instant.now());
-        return new SignIn(user, newSession(user.getId(), remember ? REMEMBERED : NOT_REMEMBERED));
+        return new SignIn(user, newSession(user.getId(), remember), remember);
     }
 
     public void signOut(String token) {
@@ -137,26 +133,39 @@ public class AuthService {
     }
 
     /** Signs every other browser of this account out, and gives this one a new session. */
-    public SignIn changePassword(String userId, String current, String next) {
+    public SignIn changePassword(String userId, String current, String next, String token, String address) {
         User user = users.findById(userId).orElseThrow();
+        countTry(user.getUsername(), address);
         if (!accounts.matches(current, user)) {
             throw Accounts.bad("The current password is wrong.");
         }
+        throttle.succeeded(user.getUsername(), address);
         if (next != null && next.equals(current)) {
             throw Accounts.bad("Choose a password different from the current one.");
         }
         user.setPasswordHash(accounts.hash(next));
         user.setMustChangePassword(false);
         users.save(user);
+        boolean remember = token != null && sessions.findById(hash(token))
+                .map(session -> Boolean.TRUE.equals(session.getRemembered()))
+                .orElse(false);
         sessions.deleteByUserId(userId);
-        return new SignIn(user, newSession(userId, REMEMBERED));
+        return new SignIn(user, newSession(userId, remember), remember);
     }
 
-    private String newSession(String userId, Duration lifetime) {
+    private void countTry(String username, String address) {
+        if (!throttle.tryNow(username, address)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many wrong passwords. Wait 10 minutes, then try again.");
+        }
+    }
+
+    private String newSession(String userId, boolean remember) {
+        Duration lifetime = remember ? REMEMBERED : NOT_REMEMBERED;
         byte[] raw = new byte[32];
         random.nextBytes(raw);
         String token = HexFormat.of().formatHex(raw);
-        sessions.save(new UserSession(hash(token), userId, Instant.now().plus(lifetime)));
+        sessions.save(new UserSession(hash(token), userId, Instant.now().plus(lifetime), remember));
         return token;
     }
 

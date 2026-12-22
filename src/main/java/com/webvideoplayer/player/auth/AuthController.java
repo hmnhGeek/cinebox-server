@@ -69,14 +69,13 @@ public class AuthController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Finish setting up CineBox on the computer it runs on.");
         }
-        return signedIn(auth.setUp(body.username(), body.displayName(), body.password()), true);
+        return signedIn(auth.setUp(body.username(), body.displayName(), body.password()));
     }
 
     @PostMapping("/login")
     public ResponseEntity<Me> login(@RequestBody LoginRequest body, HttpServletRequest request) {
         boolean remember = Boolean.TRUE.equals(body.remember());
-        return signedIn(auth.signIn(body.username(), body.password(), remember, request.getRemoteAddr()),
-                remember);
+        return signedIn(auth.signIn(body.username(), body.password(), remember, request.getRemoteAddr()));
     }
 
     @PostMapping("/logout")
@@ -88,8 +87,9 @@ public class AuthController {
     }
 
     @PutMapping("/password")
-    public ResponseEntity<Me> password(@RequestBody PasswordRequest body) {
-        return signedIn(auth.changePassword(currentUser.id(), body.currentPassword(), body.newPassword()), true);
+    public ResponseEntity<Me> password(@RequestBody PasswordRequest body, HttpServletRequest request) {
+        return signedIn(auth.changePassword(currentUser.id(), body.currentPassword(), body.newPassword(),
+                SessionFilter.token(request), request.getRemoteAddr()));
     }
 
     @GetMapping("/avatar")
@@ -113,11 +113,11 @@ public class AuthController {
         return Avatars.url(avatars, userId, "/api/v1/auth/avatar");
     }
 
-    private ResponseEntity<Me> signedIn(AuthService.SignIn signIn, boolean remember) {
+    private ResponseEntity<Me> signedIn(AuthService.SignIn signIn) {
         User user = signIn.user();
         ResponseCookie.ResponseCookieBuilder cookie = cookie(signIn.token());
         // Without "remember me" the cookie goes when the browser closes.
-        if (remember) {
+        if (signIn.remembered()) {
             cookie.maxAge(AuthService.REMEMBERED);
         }
         return ResponseEntity.ok()

@@ -24,4 +24,8 @@ public class UserSession {
 
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
+
+    /** Whether "keep me signed in" was chosen, so a new password does not change the choice. */
+    @Column(name = "remembered")
+    private Boolean remembered;
 }

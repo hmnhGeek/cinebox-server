@@ -39,7 +39,7 @@ public class SessionFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
             FilterChain chain) throws IOException, ServletException {
         if (changes(request) && !fromOwnPage(request)) {
-            refuse(response);
+            refuse(response, HttpServletResponse.SC_FORBIDDEN, "This request did not come from CineBox.");
             return;
         }
         boolean locked = false;
@@ -50,6 +50,10 @@ public class SessionFilter extends OncePerRequestFilter {
             Viewer viewer = auth.viewer(token(request));
             if (viewer != null) {
                 CurrentUser.set(viewer);
+            } else if (isUpload(request)) {
+                // Spring would read the whole file before anything asked who is sending it.
+                refuse(response, HttpServletResponse.SC_UNAUTHORIZED, "Sign in to continue.");
+                return;
             }
             // A browser must ask again each time, so nothing is shown from its cache after sign-out.
             // A controller that sets its own caching replaces this.
@@ -82,6 +86,11 @@ public class SessionFilter extends OncePerRequestFilter {
         return !("GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method));
     }
 
+    private static boolean isUpload(HttpServletRequest request) {
+        String type = request.getContentType();
+        return type != null && type.regionMatches(true, 0, "multipart/", 0, "multipart/".length());
+    }
+
     /** Refuses a change asked for by a page that did not come from this CineBox. */
     private static boolean fromOwnPage(HttpServletRequest request) {
         String origin = request.getHeader("Origin");
@@ -96,11 +105,11 @@ public class SessionFilter extends OncePerRequestFilter {
         }
     }
 
-    private static void refuse(HttpServletResponse response) throws IOException {
-        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+    private static void refuse(HttpServletResponse response, int status, String message) throws IOException {
+        response.setStatus(status);
         response.setContentType("application/json");
         response.getOutputStream().write(
-                "{\"message\":\"This request did not come from CineBox.\"}".getBytes(StandardCharsets.UTF_8));
+                ("{\"message\":\"" + message + "\"}").getBytes(StandardCharsets.UTF_8));
     }
 
     static String token(HttpServletRequest request) {

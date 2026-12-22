@@ -510,6 +510,44 @@ class AccessTest {
     }
 
     @Test
+    @Order(9)
+    void aNewPasswordKeepsTheStaySignedInChoice() throws Exception {
+        assertEquals(201, call("POST", "/api/v1/users", admin,
+                "{\"username\":\"guest\",\"password\":\"temporary pass\"}").statusCode());
+
+        // Without "keep me signed in" the cookie still ends with the browser after the change.
+        String shared = session(login("guest", "temporary pass"));
+        HttpResponse<String> changed = changePassword(shared, "temporary pass", PASSWORD);
+        String cookie = session(changed);
+        assertFalse(changed.headers().firstValue("Set-Cookie").orElseThrow().contains("Max-Age"));
+
+        HttpResponse<String> kept = call("POST", "/api/v1/auth/login", null,
+                "{\"username\":\"guest\",\"password\":\"" + PASSWORD + "\",\"remember\":true}");
+        HttpResponse<String> again = changePassword(session(kept), PASSWORD, PASSWORD + " two");
+        assertTrue(again.headers().firstValue("Set-Cookie").orElseThrow().contains("Max-Age"));
+        assertEquals(401, get("/api/v1/collections", cookie).statusCode());
+
+        // Guessing the current password is limited like signing in.
+        String open = session(again);
+        for (int i = 0; i < 5; i++) {
+            assertEquals(400, changePassword(open, "wrong guess " + i, PASSWORD).statusCode());
+        }
+        assertEquals(429, changePassword(open, PASSWORD + " two", PASSWORD).statusCode());
+    }
+
+    private HttpResponse<String> changePassword(String cookie, String current, String next) throws Exception {
+        return call("PUT", "/api/v1/auth/password", cookie,
+                "{\"currentPassword\":\"" + current + "\",\"newPassword\":\"" + next + "\"}");
+    }
+
+    @Test
+    @Order(9)
+    void anUploadFromNobodyIsRefusedBeforeItIsRead() throws Exception {
+        assertEquals(401, upload("/api/v1/auth/avatar", "none=1", picture()).statusCode());
+        assertEquals(401, upload("/api/v1/people/x/profile/image", "none=1", picture()).statusCode());
+    }
+
+    @Test
     @Order(10)
     void disablingSignsSomeoneOutAndTheLastAdministratorStays() throws Exception {
         assertEquals(409, call("PUT", "/api/v1/users/local", admin, "{\"enabled\":false}").statusCode());

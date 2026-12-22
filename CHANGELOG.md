@@ -9,7 +9,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 - User accounts, now required. The first start (or the first after upgrading) asks for an administrator account, which can only be created on the computer CineBox runs on. Favourites and watch history saved before stay with that account.
 - Two roles. Administrators manage everything. Members watch the movie and photo collections they are given; new collections are hidden from them until then, and everything outside their collections is absent from lists, search, artwork and the assistant.
 - Watch progress, watched state, favourites and display settings are kept for each person. Previews, sync and thumbnails stay shared, and only an administrator starts them.
-- New accounts and reset passwords are temporary and must be changed at the next sign-in. Repeated wrong passwords are slowed down.
+- New accounts and reset passwords are temporary and must be changed at the next sign-in. Wrong passwords are limited, when signing in and when changing a password, even if many are sent at once. Changing a password keeps the "Keep me signed in" choice.
+- Uploads from someone who is not signed in are refused before the file is read.
 - `cinebox.reset-admin-password=true` gives the first administrator a temporary password when a server run from source starts.
 
 ### Changed
