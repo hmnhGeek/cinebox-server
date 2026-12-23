@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 2.0.0 - 2026-12-23
+
+Release of CineBox 2.0.0: user accounts, roles and per-person data. This is a breaking change: everyone signs in, and scripts or tools that call the API must sign in first.
+
 ### Added
 - Profile pictures. People set their own, and an administrator can set anyone's. They are stored encrypted, like actor pictures, in a `user-profiles` folder beside `person-profiles`.
 - User accounts, now required. The first start (or the first after upgrading) asks for an administrator account, which can only be created on the computer CineBox runs on. Favourites and watch history saved before stay with that account.
