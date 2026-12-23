@@ -44,6 +44,7 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -188,6 +189,11 @@ public class PhotoService {
         counted.put(collection.getId(), new Counted(collection.getName(), collection.getDescription(),
                 collection.getFolder(),
                 System.currentTimeMillis(), summary));
+    }
+
+    /** What was last counted for a collection, if it has been; reads nothing from disk. */
+    Optional<CollectionDTO> countedSummary(String id) {
+        return Optional.ofNullable(counted.get(id)).map(Counted::summary);
     }
 
     public List<CollectionDTO> listCollections() {
@@ -446,12 +452,16 @@ public class PhotoService {
 
     // ---- scanning ----
 
-    record Scan(List<Path> folders, List<Path> images) {
+    record Scan(List<Path> folders, List<Path> images, long imageBytes) {
+        Scan(List<Path> folders, List<Path> images) {
+            this(folders, images, 0);
+        }
     }
 
     Scan scan(Path dir) {
         List<Path> folders = new ArrayList<>();
         List<Path> images = new ArrayList<>();
+        long imageBytes = 0;
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
             for (Path p : stream) {
                 String name = p.getFileName().toString();
@@ -472,6 +482,7 @@ public class PhotoService {
                     folders.add(p);
                 } else if (attrs.isRegularFile() && isImage(name)) {
                     images.add(p);
+                    imageBytes += attrs.size();
                 }
             }
         } catch (IOException | DirectoryIteratorException ex) {
@@ -481,7 +492,7 @@ public class PhotoService {
                 p -> p.getFileName().toString(), PhotoService::naturalCompare);
         folders.sort(byName);
         images.sort(byName);
-        return new Scan(folders, images);
+        return new Scan(folders, images, imageBytes);
     }
 
     /** First few photos of a folder, or of the first sub-folders that have some. */

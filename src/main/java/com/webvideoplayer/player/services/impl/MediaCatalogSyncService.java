@@ -203,8 +203,9 @@ public class MediaCatalogSyncService {
 
                 // Read before taking a turn, as it can be slow.
                 Long durationSeconds = null;
+                boolean durationFailed = false;
 
-                if (videoChanged) {
+                if (videoChanged || known.getDurationSeconds() == null) {
                     try {
                         double duration =
                                 VideoDurationUtils.getDuration(videoFile);
@@ -212,6 +213,16 @@ public class MediaCatalogSyncService {
                         if (Double.isFinite(duration) && duration > 0) {
                             durationSeconds = Math.round(duration);
                         }
+                    } catch (IOException e) {
+                        // The movie is still listed, without its length. The scan counts
+                        // as incomplete, so it removes nothing.
+                        durationFailed = true;
+                        scanComplete = false;
+
+                        System.err.println(
+                                "Could not read the length of " + videoFile + ": "
+                                        + e.getMessage()
+                        );
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
 
@@ -225,6 +236,8 @@ public class MediaCatalogSyncService {
 
                 VideoMetadata found = metadata;
                 Long seconds = durationSeconds;
+                // A changed file whose length could not be read is looked at again next time.
+                boolean keepOldStamp = durationFailed && !newItem;
 
                 boolean stillThere = write(collectionId, () -> {
                     MediaItem item;
@@ -245,8 +258,10 @@ public class MediaCatalogSyncService {
                         }
                     }
 
-                    item.setFileSizeBytes(fileSize);
-                    item.setLastModifiedAt(modifiedAt);
+                    if (!keepOldStamp) {
+                        item.setFileSizeBytes(fileSize);
+                        item.setLastModifiedAt(modifiedAt);
+                    }
                     item.setLastScannedAt(Instant.now());
 
                     if (seconds != null) {

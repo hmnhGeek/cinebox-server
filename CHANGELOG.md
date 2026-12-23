@@ -18,6 +18,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 - As a last resort, an empty `reset-admin-password.txt` beside the database gives the first administrator a temporary password at the next start.
 
 ### Fixed
+- A video file that cannot be read no longer stalls a sync: after 60 seconds it is listed without its length and tried again next time. Such a sync removes nothing.
+- Photo statistics are counted in the background, once, instead of while a page waits.
+- The featured banner no longer checks every movie's files on each visit.
+- Photo search no longer hangs while a large collection is being read for the first time. The collection is read once however many searches ask, and results show as they are found.
 - CineBox no longer shows as unreachable while photo albums are being read. The database now uses a write-ahead log, so reading never waits for writing.
 - A long collection scan no longer makes other saving fail with "database is locked". It saves one movie at a time, so new movies appear as they are found, and watch progress, favourites and new collections can be saved meanwhile.
 - Resetting an administrator's password also ends their old recovery code.

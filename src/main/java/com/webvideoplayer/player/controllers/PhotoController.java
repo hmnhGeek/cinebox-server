@@ -164,7 +164,8 @@ public class PhotoController {
     @Operation(summary = "Photo statistics",
             description = "Collections, albums, photos and size on disk over every reachable photo "
                     + "collection, with a per-collection table and the biggest albums. Counting walks the "
-                    + "folders, so the answer is reused for a minute.")
+                    + "folders in the background: partial is true while a collection has never been "
+                    + "counted, and counting is true while a count is under way.")
     public PhotoStatsDTO statistics() {
         return statisticsService.statistics();
     }
@@ -208,10 +209,11 @@ public class PhotoController {
     @Operation(summary = "Search photos by name",
             description = "Finds collections, albums (folder names) and photos (file names) whose name "
                     + "contains the text, at least two characters. Names only; nothing inside a photo is "
-                    + "read. The walk is capped, and truncated is true when it was cut short.")
+                    + "read. The walk is capped, and truncated is true when it was cut short. reading is true while a collection is still "
+                    + "being read for the first time; ask again for the rest.")
     public PhotoSearchDTO search(
             @Parameter(description = "Text to look for, at least 2 characters") @RequestParam("q") String query) {
-        return searchService.search(query);
+        return searchService.searchSoon(query);
     }
 
     // ---- preferences ----

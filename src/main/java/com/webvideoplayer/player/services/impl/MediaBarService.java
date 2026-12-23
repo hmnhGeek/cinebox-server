@@ -17,7 +17,6 @@ import com.webvideoplayer.player.utils.MediaFilePathResolver;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
@@ -39,7 +38,6 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class MediaBarService {
 
     private static final int MAX_FEATURED_ITEMS = 5;
@@ -70,89 +68,69 @@ public class MediaBarService {
         Set<String> continueWatchingIds =
                 getContinueWatchingMediaIds();
 
-        Map<String, MediaMetadata> metadataByMediaItemId =
-                getMetadataByMediaItemId();
+        LocalDate rotationDate = LocalDate.now(ZoneOffset.UTC);
 
-        List<MediaItem> mediaItems = mediaItemRepository.findAll();
+        /*
+         * Stable daily ordering:
+         *
+         * - The same library produces the same ordering throughout the UTC day.
+         * - The ordering changes on the next UTC day.
+         * - No random reshuffle occurs on each HTTP request.
+         *
+         * The order is settled from the database alone, so files are only
+         * looked at until enough movies with an image have been found.
+         */
+        List<MediaItem> ordered = mediaItemRepository.findAll()
+                .stream()
+                .filter(item -> item != null
+                        && item.getId() != null
+                        && !continueWatchingIds.contains(item.getId())
+                        && item.getCollection() != null
+                        && availableCollections.containsKey(item.getCollection().getId()))
+                .sorted(Comparator.comparing(
+                        item -> getDailySortKey(rotationDate, item.getId())
+                ))
+                .toList();
 
-        Map<String, MediaTechnicalInfo> technicalInfoByMediaItemId =
-                getTechnicalInfoByMediaItemId(mediaItems);
+        List<MediaItem> featured = new ArrayList<>();
 
-        List<FeaturedCandidate> candidates = new ArrayList<>();
-
-        for (MediaItem mediaItem : mediaItems) {
-
-            if (mediaItem == null || mediaItem.getId() == null) {
-                continue;
-            }
-
-            if (continueWatchingIds.contains(mediaItem.getId())) {
-                continue;
-            }
-
-            Collection collection = mediaItem.getCollection();
-
-            if (collection == null
-                    || collection.getId() == null
-                    || !availableCollections.containsKey(collection.getId())) {
-                continue;
-            }
+        for (MediaItem mediaItem : ordered) {
 
             try {
-                Path thumbnailPath = resolveBackdropPath(mediaItem);
-
-                MediaMetadata metadata =
-                        metadataByMediaItemId.get(mediaItem.getId());
-
-                MediaTechnicalInfo technicalInfo =
-                        technicalInfoByMediaItemId.get(mediaItem.getId());
-
-                candidates.add(
-                        new FeaturedCandidate(
-                                mediaItem,
-                                metadata,
-                                technicalInfo,
-                                thumbnailPath
-                        )
+                resolveBackdropPath(
+                        mediaItem,
+                        availableCollections.get(mediaItem.getCollection().getId())
                 );
+                featured.add(mediaItem);
 
             } catch (IOException ignored) {
                 /*
                  * A missing or inaccessible thumbnail should not prevent
                  * other movies from appearing in the Media Bar.
-                 *
-                 * The same applies to unavailable or invalid media paths.
                  */
+            }
+
+            if (featured.size() == MAX_FEATURED_ITEMS) {
+                break;
             }
         }
 
-        if (candidates.isEmpty()) {
+        if (featured.isEmpty()) {
             return List.of();
         }
 
-        /*
-         * Stable daily ordering:
-         *
-         * - The same candidate set produces the same ordering throughout
-         *   the UTC day.
-         * - The ordering changes on the next UTC day.
-         * - No random reshuffle occurs on each HTTP request.
-         * - No additional persistence table or scheduled job is required.
-         */
-        LocalDate rotationDate = LocalDate.now(ZoneOffset.UTC);
+        Map<String, MediaMetadata> metadataByMediaItemId =
+                getMetadataByMediaItemId();
 
-        candidates.sort(
-                Comparator.comparing(
-                        candidate -> getDailySortKey(
-                                rotationDate,
-                                candidate.mediaItem().getId()
-                        )
-                )
-        );
+        Map<String, MediaTechnicalInfo> technicalInfoByMediaItemId =
+                getTechnicalInfoByMediaItemId(featured);
 
-        return candidates.stream()
-                .limit(MAX_FEATURED_ITEMS)
-                .map(this::toDTO)
+        return featured.stream()
+                .map(item -> toDTO(
+                        item,
+                        metadataByMediaItemId.get(item.getId()),
+                        technicalInfoByMediaItemId.get(item.getId())
+                ))
                 .toList();
     }
 
@@ -183,7 +161,7 @@ public class MediaBarService {
                 ));
 
         try {
-            return resolveBackdropPath(mediaItem);
+            return resolveBackdropPath(mediaItem, mediaItem.getCollection());
 
         } catch (IOException e) {
             throw new ResponseStatusException(
@@ -317,14 +295,17 @@ public class MediaBarService {
         return result;
     }
 
-    private Path resolveBackdropPath(MediaItem mediaItem)
+    private Path resolveBackdropPath(MediaItem mediaItem, Collection collection)
             throws IOException {
 
         /*
          * Resolve the video first. This validates that the indexed movie
          * still exists and that its path remains inside its collection.
          */
-        Path videoPath = mediaFilePathResolver.resolve(mediaItem);
+        Path videoPath = mediaFilePathResolver.resolve(
+                collection.getFolder(),
+                mediaItem.getRelativePath()
+        );
 
         Path movieFolder = videoPath.getParent();
 
@@ -337,7 +318,7 @@ public class MediaBarService {
         Path realMovieFolder = movieFolder.toRealPath();
 
         Path collectionFolder = Paths.get(
-                mediaItem.getCollection().getFolder()
+                collection.getFolder()
         ).toAbsolutePath().normalize().toRealPath();
 
         if (!realMovieFolder.startsWith(collectionFolder)) {
@@ -428,11 +409,11 @@ public class MediaBarService {
         ).toString();
     }
 
-    private MediaBarItemDTO toDTO(FeaturedCandidate candidate) {
-
-        MediaItem mediaItem = candidate.mediaItem();
-        MediaMetadata metadata = candidate.metadata();
-        MediaTechnicalInfo technicalInfo = candidate.technicalInfo();
+    private MediaBarItemDTO toDTO(
+            MediaItem mediaItem,
+            MediaMetadata metadata,
+            MediaTechnicalInfo technicalInfo
+    ) {
 
         String plot = metadata == null
                 ? null
@@ -479,11 +460,5 @@ public class MediaBarService {
         return null;
     }
 
-    private record FeaturedCandidate(
-            MediaItem mediaItem,
-            MediaMetadata metadata,
-            MediaTechnicalInfo technicalInfo,
-            Path backdropPath
-    ) {
-    }
+
 }
