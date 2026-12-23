@@ -1,6 +1,7 @@
 
 package com.webvideoplayer.player.controllers;
 
+import com.webvideoplayer.player.auth.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -25,7 +26,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.List;
 
 @RestController
@@ -34,6 +34,7 @@ import java.util.List;
 public class CollectionController {
 
     private final CollectionService collectionService;
+    private final CurrentUser currentUser;
     private final MediaBarService mediaBarService;
 
     /*
@@ -111,7 +112,7 @@ public class CollectionController {
         List<Collection> collections =
                 collectionService.getAllCollections();
 
-        return ResponseEntity.ok(collections);
+        return ResponseEntity.ok(collections.stream().map(this::forViewer).toList());
     }
 
     @GetMapping("/thumbnail")
@@ -289,7 +290,7 @@ public class CollectionController {
         Collection collection =
                 collectionService.getCollectionById(id);
 
-        return ResponseEntity.ok(collection);
+        return ResponseEntity.ok(forViewer(collection));
     }
 
     @GetMapping("/hero-image")
@@ -339,7 +340,7 @@ public class CollectionController {
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(contentType))
                 .cacheControl(
-                        CacheControl.maxAge(Duration.ofDays(1))
+                        CacheControl.noCache().cachePrivate()
                                 .cachePrivate()
                 )
                 .header("X-Content-Type-Options", "nosniff")
@@ -352,5 +353,11 @@ public class CollectionController {
     ) {
 
         return collectionService.getCatalogSyncProgress(collectionId);
+    }
+
+    /** Where a collection is on disk is the administrator's business. */
+    private Collection forViewer(Collection collection) {
+        return currentUser.isAdmin() ? collection
+                : new Collection(collection.getId(), collection.getTitle(), null, collection.getTagline());
     }
 }

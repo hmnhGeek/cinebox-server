@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.auth.CurrentUser;
 import com.webvideoplayer.player.dto.CatalogSyncProgress;
 import com.webvideoplayer.player.dto.DashboardDTO;
 import com.webvideoplayer.player.dto.DashboardDTO.CollectionSummary;
@@ -26,6 +27,7 @@ public class DashboardService {
 
     private final CollectionService collectionService;
     private final DashboardRepository dashboardRepository;
+    private final CurrentUser currentUser;
 
     public DashboardDTO getDashboard() {
         // Availability is checked once, so every number describes the same
@@ -58,7 +60,7 @@ public class DashboardService {
                 dashboardRepository.countMovies(ids),
                 dashboardRepository.sumRuntimeSeconds(ids),
                 dashboardRepository.sumFileSizeBytes(ids),
-                dashboardRepository.countWatched(ids),
+                dashboardRepository.countWatched(ids, currentUser.id()),
                 lastScannedAt,
                 collections.stream().map(this::toSummary).toList(),
                 recentlyAdded,

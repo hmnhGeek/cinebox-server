@@ -21,7 +21,13 @@ class DashboardServiceTest {
 
     private final CollectionService collections = mock(CollectionService.class);
     private final DashboardRepository repository = mock(DashboardRepository.class);
-    private final DashboardService service = new DashboardService(collections, repository);
+    private final DashboardService service = new DashboardService(collections, repository,
+            new com.webvideoplayer.player.auth.CurrentUser());
+
+    @org.junit.jupiter.api.BeforeEach
+    void signedIn() {
+        com.webvideoplayer.player.auth.SignedIn.admin();
+    }
 
     @Test
     void noAvailableCollectionsMeansEmptyDashboardAndNoQueries() {
@@ -47,7 +53,7 @@ class DashboardServiceTest {
         when(repository.countMovies(ids)).thenReturn(10L);
         when(repository.sumRuntimeSeconds(ids)).thenReturn(7200L);
         when(repository.sumFileSizeBytes(ids)).thenReturn(5000L);
-        when(repository.countWatched(ids)).thenReturn(3L);
+        when(repository.countWatched(ids, "local")).thenReturn(3L);
         when(repository.findLastScanned(eq(ids), any())).thenReturn(List.of(movie));
         when(repository.findRecentlyAdded(eq(ids), any())).thenReturn(List.of(movie));
         when(repository.findWithoutMetadata(eq(ids), any())).thenReturn(

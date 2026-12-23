@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.auth.CurrentUser;
 import com.webvideoplayer.player.ai.LlmProvider;
 import com.webvideoplayer.player.ai.LlmProvider.LlmMessage;
 import com.webvideoplayer.player.ai.LlmProviderException;
@@ -275,6 +276,7 @@ public class AssistantService {
     private final LlmProvider llmProvider;
     private final MovieImportService movieImportService;
     private final PhotoAssistant photoAssistant;
+    private final CurrentUser currentUser;
     private final MediaItemRepository mediaItemRepository;
     private final CollectionService collectionService;
     private final PersonRepository personRepository;
@@ -435,6 +437,13 @@ public class AssistantService {
         // Chatting works even when no collection is reachable.
         if (plan.isChat()) {
             return converse(message, history);
+        }
+
+        if (plan.isImport() && !currentUser.isAdmin()) {
+            return new ChatResponse(
+                    "Only an administrator can add movies to CineBox.",
+                    List.of()
+            );
         }
 
         if (plan.isImport()) {
@@ -1064,7 +1073,9 @@ public class AssistantService {
     ) {
         Person person = personRepository.findById(personId).orElse(null);
 
-        if (person == null) {
+        // A member must not learn the name of someone in none of their movies.
+        if (person == null
+                || !currentUser.isAdmin() && countMovies(personId, collectionIds) == 0) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
                     "Person not found"

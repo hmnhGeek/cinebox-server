@@ -1,5 +1,8 @@
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.auth.CurrentUser;
+import com.webvideoplayer.player.auth.CollectionGrantRepository;
+import com.webvideoplayer.player.repositories.WatchProgressRepository;
 import com.webvideoplayer.player.dto.*;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.entities.MediaItem;
@@ -62,6 +65,9 @@ public class CollectionService {
     private final MediaItemTagRepository mediaItemTagRepository;
     private final MediaTechnicalInfoRepository mediaTechnicalInfoRepository;
     private final PlaybackProgressRepository playbackProgressRepository;
+    private final WatchProgressRepository watchProgressRepository;
+    private final CollectionGrantRepository collectionGrantRepository;
+    private final CurrentUser currentUser;
     private final FavoriteRepository favoriteRepository;
     private final MediaItemNfoStatusRepository mediaItemNfoStatusRepository;
 
@@ -135,6 +141,7 @@ public class CollectionService {
             String itemId = item.getId();
 
             playbackProgressRepository.deleteByMediaItem_Id(itemId);
+            watchProgressRepository.deleteByMediaItem_Id(itemId);
             favoriteRepository.deleteByMediaItem_Id(itemId);
             mediaItemPersonRepository.deleteByMediaItem_Id(itemId);
             mediaItemTagRepository.deleteByMediaItem_Id(itemId);
@@ -150,6 +157,7 @@ public class CollectionService {
             mediaItemRepository.delete(item);
         }
 
+        collectionGrantRepository.deleteByCollectionId(id);
         collectionRepository.delete(collection);
     }
 
@@ -206,6 +214,7 @@ public class CollectionService {
             Page<MediaItem> related = mediaItemRepository
                     .findPageSortedByRelated(
                             id,
+                            currentUser.id(),
                             PageRequest.of(page, size, relatedSort)
                     );
 
@@ -636,9 +645,22 @@ public class CollectionService {
     }
 
     /*
-     * Get all collections whose folders are currently available.
+     * The collections the signed-in viewer may see: available ones, and for a member only those
+     * they were given. Fails without a viewer; background work uses getAllAvailableCollections().
      */
     public List<Collection> getAllCollections() {
+
+        currentUser.require();
+        return getAllAvailableCollections()
+                .stream()
+                .filter(collection -> currentUser.maySeeMovieCollection(collection.getId()))
+                .toList();
+    }
+
+    /*
+     * Every collection whose folder is available, whoever is asking. For background work only.
+     */
+    public List<Collection> getAllAvailableCollections() {
 
         return collectionRepository.findAll()
                 .stream()

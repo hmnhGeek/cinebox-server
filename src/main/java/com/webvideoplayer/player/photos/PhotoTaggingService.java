@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.photos;
 
+import com.webvideoplayer.player.auth.CurrentUser;
 import com.webvideoplayer.player.entities.Person;
 import com.webvideoplayer.player.entities.PhotoLabel;
 import com.webvideoplayer.player.photos.PhotoDtos.CoverDTO;
@@ -46,6 +47,7 @@ public class PhotoTaggingService {
     private final PhotoLabelService labels;
     private final PersonRepository people;
     private final PersonResolver resolver;
+    private final CurrentUser currentUser;
 
     /** Every album of a collection with its people and tags, plus what can be done about them. */
     public CollectionLabels collection(String collectionId) {
@@ -82,7 +84,11 @@ public class PhotoTaggingService {
 
         return new CollectionLabels(collectionId, root.collection().getName(), out,
                 unknown.values().stream().sorted(Comparator.comparingInt(UnknownName::albums).reversed()).toList(),
-                actors.stream().map(Person::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList(),
+                // Every name in CineBox, offered while tagging, which only an administrator does. A member
+                // would otherwise read the names of people in collections they were not given.
+                currentUser.isAdmin()
+                        ? actors.stream().map(Person::getName).sorted(String.CASE_INSENSITIVE_ORDER).toList()
+                        : List.of(),
                 List.copyOf(tags));
     }
 

@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.controllers;
 
+import com.webvideoplayer.player.dto.ProfileSummaryDTO;
 import com.webvideoplayer.player.dto.PlaybackProgressDTO;
 import com.webvideoplayer.player.dto.UpdatePlaybackProgressRequest;
 import com.webvideoplayer.player.services.impl.PlaybackProgressService;
@@ -36,6 +37,12 @@ public class PlaybackProgressController {
         return ResponseEntity.ok(
                 playbackProgressService.getContinueWatching(pageable)
         );
+    }
+
+    /** The profile page's figures for whoever is signed in. */
+    @GetMapping("/summary")
+    public ResponseEntity<ProfileSummaryDTO> getSummary() {
+        return ResponseEntity.ok(playbackProgressService.getSummary());
     }
 
     /**

@@ -50,4 +50,6 @@ public interface FavoriteRepository extends JpaRepository<Favorite, String> {
 
     /** Used when a movie leaves the catalogue: removes every owner's entry. */
     void deleteByMediaItem_Id(String mediaItemId);
+
+    void deleteByOwnerId(String ownerId);
 }

@@ -343,11 +343,13 @@ public class PersonProfileStorageService {
         return real.startsWith(root) && real.getParent().equals(root) ? real : null;
     }
 
-    /** Whether anything here, or among the studio banners, needs the current key. */
+    /** Whether anything here, or in the folders beside it, needs the current key. */
     private boolean hasEncryptedImages(Path root) throws IOException {
         Path studios = StudioBannerStorage.rootBeside(root);
+        Path users = UserAvatarStorage.rootBeside(root);
         return containsEncryptedFiles(root)
-                || Files.isDirectory(studios) && containsEncryptedFiles(studios);
+                || Files.isDirectory(studios) && containsEncryptedFiles(studios)
+                || Files.isDirectory(users) && containsEncryptedFiles(users);
     }
 
     static boolean containsEncryptedFiles(Path root) throws IOException {

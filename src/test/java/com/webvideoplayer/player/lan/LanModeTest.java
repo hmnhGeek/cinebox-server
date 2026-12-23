@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.lan;
 
+import com.webvideoplayer.player.auth.AuthService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,6 +70,12 @@ class LanModeTest {
     @Autowired
     LanMode lan;
 
+    @Autowired
+    AuthService auth;
+
+    /** An administrator's session, so these tests are only about which devices get through. */
+    private static String session;
+
     @Value("${local.server.port}")
     int port;
 
@@ -80,6 +87,13 @@ class LanModeTest {
         InetAddress address = LanMode.findAddress();
         assumeTrue(address != null, "no home network on this machine");
         lanUrl = "http://" + address.getHostAddress() + ":" + port;
+    }
+
+    @BeforeEach
+    void signedIn() {
+        if (session == null) {
+            session = "CINEBOX_SESSION=" + auth.setUp("admin", "Admin", "a long test password").token();
+        }
     }
 
     @AfterEach
@@ -98,9 +112,7 @@ class LanModeTest {
 
     private HttpResponse<String> get(String url, String accept, String cookie) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url)).header("Accept", accept);
-        if (cookie != null) {
-            request.header("Cookie", cookie);
-        }
+        request.header("Cookie", cookie == null ? session : session + "; " + cookie);
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
@@ -213,7 +225,7 @@ class LanModeTest {
             List<InputStream> streams = new ArrayList<>();
             for (String cookie : new String[]{first, second}) {
                 HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(lanUrl + "/api/test/long-file"))
-                        .header("Cookie", cookie);
+                        .header("Cookie", session + "; " + cookie);
                 if (range != null) {
                     request.header("Range", range);
                 }

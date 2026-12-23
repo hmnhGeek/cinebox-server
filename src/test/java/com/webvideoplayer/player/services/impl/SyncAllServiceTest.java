@@ -40,7 +40,7 @@ class SyncAllServiceTest {
     @BeforeEach
     void setUp() throws IOException {
         Files.createDirectory(root.resolve("Movie"));
-        when(collections.getAllCollections())
+        when(collections.getAllAvailableCollections())
                 .thenReturn(List.of(new Collection("c1", "Films", root.toString(), null)));
         when(catalog.synchronizeCollectionAsync("c1"))
                 .thenReturn(CompletableFuture.completedFuture(null));

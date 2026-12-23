@@ -4,6 +4,38 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- Profile pictures. People set their own, and an administrator can set anyone's. They are stored encrypted, like actor pictures, in a `user-profiles` folder beside `person-profiles`.
+- User accounts, now required. The first start (or the first after upgrading) asks for an administrator account, which can only be created on the computer CineBox runs on. Favourites and watch history saved before stay with that account.
+- A summary of what each person has watched, for the new profile page, limited to the collections they can open.
+- Administrators can change a user name, their own included, to any free one.
+- An optional bio of up to 60 words, written by each person for their own profile.
+- Two roles. Administrators manage everything. Members watch the movie and photo collections they are given; new collections are hidden from them until then, and everything outside their collections is absent from lists, search, artwork and the assistant.
+- Watch progress, watched state, favourites and display settings are kept for each person. Previews, sync and thumbnails stay shared, and only an administrator starts them.
+- New accounts and reset passwords are temporary and must be changed at the next sign-in. Wrong passwords are limited, when signing in and when changing a password, even if many are sent at once. Changing a password keeps the "Keep me signed in" choice.
+- Uploads from someone who is not signed in are refused before the file is read.
+- Administrators get a recovery code, shown once and stored only as a hash, to set a new password on the computer CineBox runs on.
+- As a last resort, an empty `reset-admin-password.txt` beside the database gives the first administrator a temporary password at the next start.
+
+### Fixed
+- A video file that cannot be read no longer stalls a sync: after 60 seconds it is listed without its length and tried again next time. Such a sync removes nothing.
+- Photo statistics are counted in the background, once, instead of while a page waits.
+- The featured banner no longer checks every movie's files on each visit.
+- Photo search no longer hangs while a large collection is being read for the first time. The collection is read once however many searches ask, and results show as they are found.
+- CineBox no longer shows as unreachable while photo albums are being read. The database now uses a write-ahead log, so reading never waits for writing.
+- A long collection scan no longer makes other saving fail with "database is locked". It saves one movie at a time, so new movies appear as they are found, and watch progress, favourites and new collections can be saved meanwhile.
+- Resetting an administrator's password also ends their old recovery code.
+
+### Changed
+- Every request except signing in needs a session, and a change is accepted only from CineBox's own pages.
+
+### Removed
+- The cross-origin (CORS) configuration. The interface is served by, or proxied to, the same address as the server.
+
+### Upgrade notes
+- Scripts or tools that call the API must sign in first.
+- A development setup needs the interface from the same release, whose dev server proxies the API.
+
 ## 1.8.0 - 2026-12-22
 
 Adds favourites and custom studio banners.

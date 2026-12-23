@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.services;
 
+import com.webvideoplayer.player.auth.SignedIn;
 import com.webvideoplayer.player.dto.FavoriteCollectionDTO;
 import com.webvideoplayer.player.dto.FavoriteStatusDTO;
 import com.webvideoplayer.player.entities.Collection;
@@ -9,7 +10,7 @@ import com.webvideoplayer.player.repositories.FavoriteRepository;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
 import com.webvideoplayer.player.repositories.MediaMetadataRepository;
 import com.webvideoplayer.player.services.impl.CollectionService;
-import com.webvideoplayer.player.services.impl.CurrentUser;
+import com.webvideoplayer.player.auth.CurrentUser;
 import com.webvideoplayer.player.services.impl.FavoriteService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,7 @@ class FavoriteServiceTest {
 
     @BeforeEach
     void setUp() {
+        SignedIn.admin();
         favorites = mock(FavoriteRepository.class);
         items = mock(MediaItemRepository.class);
         collections = mock(CollectionService.class);

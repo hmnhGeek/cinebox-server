@@ -94,7 +94,9 @@ public final class PhotoDtos {
             long photos,
             long sizeBytes,
             List<CollectionStat> perCollection,
-            List<AlbumStat> biggestAlbums) {
+            List<AlbumStat> biggestAlbums,
+            boolean counting,
+            boolean partial) {
     }
 
     // ---- thumbnails task ----
@@ -127,7 +129,8 @@ public final class PhotoDtos {
             List<CollectionHit> collections,
             List<AlbumHit> albums,
             List<PhotoHit> photos,
-            boolean truncated) {
+            boolean truncated,
+            boolean reading) {
     }
 
     // ---- settings ----

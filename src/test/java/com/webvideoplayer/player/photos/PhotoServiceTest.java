@@ -1,5 +1,8 @@
 package com.webvideoplayer.player.photos;
 
+import com.webvideoplayer.player.auth.SignedIn;
+import com.webvideoplayer.player.auth.CurrentUser;
+import com.webvideoplayer.player.auth.CollectionGrantRepository;
 import com.webvideoplayer.player.entities.PhotoCollection;
 import com.webvideoplayer.player.photos.PhotoDtos.BrowseDTO;
 import com.webvideoplayer.player.photos.PhotoDtos.CollectionDTO;
@@ -44,6 +47,7 @@ class PhotoServiceTest {
 
     @BeforeEach
     void setUp() throws IOException {
+        SignedIn.admin();
         collection.setFolder(root.toString());
         stored.clear();
         collectionRepo = mock(PhotoCollectionRepository.class);
@@ -66,7 +70,7 @@ class PhotoServiceTest {
             all.add(0, collection);
             return all;
         });
-        service = new PhotoService(collectionRepo);
+        service = new PhotoService(collectionRepo, new CurrentUser(), mock(CollectionGrantRepository.class));
         Files.createDirectories(root.resolve("Goa"));
         Files.createDirectories(root.resolve("Goa/Beach"));
         Files.createDirectories(root.resolve("Hills"));

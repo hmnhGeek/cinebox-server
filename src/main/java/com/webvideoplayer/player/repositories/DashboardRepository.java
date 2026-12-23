@@ -39,11 +39,12 @@ public interface DashboardRepository extends Repository<MediaItem, String> {
 
     @Query("""
             SELECT COUNT(pp)
-            FROM PlaybackProgress pp
+            FROM WatchProgress pp
             WHERE pp.completed = true
+              AND pp.ownerId = :ownerId
               AND pp.mediaItem.collection.id IN :ids
             """)
-    long countWatched(@Param("ids") Collection<String> ids);
+    long countWatched(@Param("ids") Collection<String> ids, @Param("ownerId") String ownerId);
 
     @Query("""
             SELECT mi

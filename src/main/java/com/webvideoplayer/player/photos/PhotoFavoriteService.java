@@ -3,7 +3,7 @@ package com.webvideoplayer.player.photos;
 import com.webvideoplayer.player.entities.PhotoFavorite;
 import com.webvideoplayer.player.photos.PhotoDtos.CoverDTO;
 import com.webvideoplayer.player.repositories.PhotoFavoriteRepository;
-import com.webvideoplayer.player.services.impl.CurrentUser;
+import com.webvideoplayer.player.auth.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

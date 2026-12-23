@@ -37,7 +37,7 @@ public interface MediaItemRepository
                     SELECT mi FROM MediaItem mi
                     LEFT JOIN MediaMetadata md ON md.mediaItem = mi
                     LEFT JOIN MediaTechnicalInfo ti ON ti.mediaItem = mi
-                    LEFT JOIN PlaybackProgress pp ON pp.mediaItem = mi
+                    LEFT JOIN WatchProgress pp ON pp.mediaItem = mi AND pp.ownerId = :ownerId
                     WHERE mi.collection.id = :collectionId
                     """,
             countQuery = """
@@ -47,6 +47,7 @@ public interface MediaItemRepository
     )
     Page<MediaItem> findPageSortedByRelated(
             @Param("collectionId") String collectionId,
+            @Param("ownerId") String ownerId,
             Pageable pageable
     );
 
