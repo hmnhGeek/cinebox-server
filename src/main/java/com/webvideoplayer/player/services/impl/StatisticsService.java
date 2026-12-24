@@ -40,7 +40,7 @@ public class StatisticsService {
      */
     public StatisticsDTO getStatistics(List<String> selected) {
         // Checked once, so every number describes the same set of collections.
-        List<Collection> available = collectionService.getAllCollections();
+        List<Collection> available = collectionService.getMovieCollections();
         List<StatisticsDTO.Option> options = available.stream()
                 .map(collection -> new StatisticsDTO.Option(collection.getId(), collection.getTitle()))
                 .toList();

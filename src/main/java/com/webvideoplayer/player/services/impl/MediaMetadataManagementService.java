@@ -414,6 +414,12 @@ public class MediaMetadataManagementService {
 
     private Path resolveMovieFolder(MediaItem item) {
 
+        // No NFO is read or written for a videos collection.
+        if (!item.getCollection().kind().hasFolderPerMovie()) {
+            throw new IllegalArgumentException(
+                    "This kind of collection does not use NFO files.");
+        }
+
         Path collectionFolder = Path.of(
                 item.getCollection().getFolder()
         ).toAbsolutePath().normalize();

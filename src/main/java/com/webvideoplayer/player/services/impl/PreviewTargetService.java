@@ -75,7 +75,10 @@ public class PreviewTargetService {
         List<String> ids = new ArrayList<>();
 
         for (Collection collection : collectionRepository.findAll()) {
-            ids.add(collection.getId());
+            // Movie previews are written as preview.mp4, which a videos folder cannot share.
+            if (collection.kind().hasFolderPerMovie()) {
+                ids.add(collection.getId());
+            }
         }
 
         return ids;
@@ -167,8 +170,11 @@ public class PreviewTargetService {
 
         List<ItemRef> items = new ArrayList<>();
 
-        for (MediaItem item : mediaItemRepository
-                .findByCollection_IdOrderByTitleAsc(collectionId)) {
+        List<MediaItem> movies = collection.kind().hasFolderPerMovie()
+                ? mediaItemRepository.findByCollection_IdOrderByTitleAsc(collectionId)
+                : List.of();
+
+        for (MediaItem item : movies) {
             items.add(new ItemRef(
                     item.getId(),
                     item.getTitle(),

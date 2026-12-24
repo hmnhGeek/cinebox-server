@@ -346,7 +346,8 @@ public class AssistantService {
 
         List<LlmMessage> history = sanitizeHistory(request.history());
 
-        List<Collection> collections = collectionService.getAllCollections();
+        // Videos collections are left out until it is decided what Knox may do with them.
+        List<Collection> collections = collectionService.getMovieCollections();
 
         List<String> collectionIds = collections
                 .stream()

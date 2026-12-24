@@ -5,6 +5,7 @@ import com.webvideoplayer.player.auth.CollectionGrantRepository;
 import com.webvideoplayer.player.repositories.WatchProgressRepository;
 import com.webvideoplayer.player.dto.*;
 import com.webvideoplayer.player.entities.Collection;
+import com.webvideoplayer.player.enums.CollectionType;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.entities.MediaItemPerson;
 import com.webvideoplayer.player.entities.MediaItemTag;
@@ -70,12 +71,21 @@ public class CollectionService {
     private final CurrentUser currentUser;
     private final FavoriteRepository favoriteRepository;
     private final MediaItemNfoStatusRepository mediaItemNfoStatusRepository;
+    private final VideoThumbnailService videoThumbnails;
 
     public Collection addCollection(
             String title,
             String folder,
-            String tagline
+            String tagline,
+            String type
     ) {
+
+        CollectionType kind = CollectionType.of(type == null ? null : type.trim());
+
+        if (kind == CollectionType.UNKNOWN) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Unknown collection type.");
+        }
 
         Path collectionPath = Paths.get(folder)
                 .toAbsolutePath()
@@ -110,7 +120,8 @@ public class CollectionService {
                 null,
                 title,
                 collectionPath.toString(),
-                tagline
+                tagline,
+                kind.name()
         );
 
         Collection saved = collectionRepository.save(collection);
@@ -173,10 +184,19 @@ public class CollectionService {
             int page,
             int size,
             String sortBy,
-            String direction
+            String direction,
+            String folder
     ) {
 
         getCollectionById(id);
+
+        // No folder means every video. Otherwise only those directly in it.
+        boolean everyFolder = folder == null || folder.isBlank();
+        String escaped = everyFolder ? "" : folder.replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
+        String inFolder = everyFolder ? "%" : escaped + "/%";
+        String deeper = everyFolder ? "" : escaped + "/%/%";
 
         if (page < 0) {
             throw new ResponseStatusException(
@@ -214,6 +234,8 @@ public class CollectionService {
             Page<MediaItem> related = mediaItemRepository
                     .findPageSortedByRelated(
                             id,
+                            inFolder,
+                            deeper,
                             currentUser.id(),
                             PageRequest.of(page, size, relatedSort)
                     );
@@ -237,10 +259,37 @@ public class CollectionService {
                 sort
         );
 
-        Page<MediaItem> items =
-                mediaItemRepository.findByCollection_Id(id, pageable);
+        Page<MediaItem> items = everyFolder
+                ? mediaItemRepository.findByCollection_Id(id, pageable)
+                : mediaItemRepository.findPageInFolder(id, inFolder, deeper, pageable);
 
         return mapToVideoMetadata(items);
+    }
+
+    /* The sub-folders of a videos collection that hold videos, for the folder filter. */
+    @Transactional(readOnly = true)
+    public List<FolderDTO> getFolders(String id) {
+
+        if (getCollectionById(id).kind().hasFolderPerMovie()) {
+            return List.of();
+        }
+
+        Map<String, Long> counts = mediaItemRepository
+                .findByCollection_IdOrderByTitleAsc(id)
+                .stream()
+                .map(item -> item.getRelativePath().replace('\\', '/'))
+                .filter(path -> path.contains("/"))
+                .collect(Collectors.groupingBy(
+                        path -> path.substring(0, path.lastIndexOf('/')),
+                        Collectors.counting()));
+
+        return counts.entrySet().stream()
+                .map(entry -> new FolderDTO(
+                        entry.getKey(),
+                        entry.getKey().replace("/", " / "),
+                        entry.getValue()))
+                .sorted(Comparator.comparing(FolderDTO::label, String.CASE_INSENSITIVE_ORDER))
+                .toList();
     }
 
     // Sort fields that need the joined query. Each maps to fixed JPQL below.
@@ -600,8 +649,12 @@ public class CollectionService {
                         ? null : technicalInfo.getWidth())
                 .height(technicalInfo == null
                         ? null : technicalInfo.getHeight())
-                .durationSeconds(technicalInfo == null
-                        ? null : technicalInfo.getDurationSeconds())
+                // Short clips need seconds before their technical details are read.
+                .durationSeconds(technicalInfo != null
+                        ? technicalInfo.getDurationSeconds()
+                        : item.getCollection().kind().hasFolderPerMovie()
+                        ? null
+                        : item.getDurationSeconds())
                 .fileSizeBytes(item.getFileSizeBytes())
                 .studio(studios.isEmpty() ? null : studios.getFirst())
                 .studios(studios)
@@ -621,7 +674,16 @@ public class CollectionService {
                 .website(metadata == null
                         ? null : metadata.getWebsite())
                 .thumbnailUrl(thumbnailUrl)
+                .folder(item.getCollection().kind().hasFolderPerMovie()
+                        ? null
+                        : folderLabel(item.getRelativePath()))
                 .build();
+    }
+
+    static String folderLabel(String relativePath) {
+        String path = relativePath.replace('\\', '/');
+        int end = path.lastIndexOf('/');
+        return end < 0 ? "" : path.substring(0, end).replace("/", " / ");
     }
 
     private String findAsset(Path folder, String baseName) {
@@ -676,6 +738,14 @@ public class CollectionService {
                         return false;
                     }
                 })
+                .toList();
+    }
+
+    /* The viewer's collections that hold movies; film features use only these. */
+    public List<Collection> getMovieCollections() {
+        return getAllCollections()
+                .stream()
+                .filter(collection -> collection.kind().hasFilmFeatures())
                 .toList();
     }
 
@@ -737,10 +807,10 @@ public class CollectionService {
     /*
      * Get thumbnail by media item ID.
      */
-    @Transactional(readOnly = true)
     public Resource getThumbnail(String mediaItemId) throws IOException {
 
-        MediaItem item = mediaItemRepository.findById(mediaItemId)
+        // Not in a transaction: making a video's picture takes a while.
+        MediaItem item = mediaItemRepository.findWithCollection(mediaItemId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
                         "Media item not found"
@@ -760,6 +830,14 @@ public class CollectionService {
                     HttpStatus.BAD_REQUEST,
                     "Invalid media item path"
             );
+        }
+
+        // A video's own picture: one placed beside it, else a frame taken from it.
+        if (!item.getCollection().kind().hasFolderPerMovie()) {
+            return videoThumbnails.thumbnail(collectionFolder, videoPath)
+                    .map(FileSystemResource::new)
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND, "Thumbnail not found"));
         }
 
         Path videoFolder = videoPath.getParent();
@@ -817,6 +895,11 @@ public class CollectionService {
             );
         }
 
+        // Files in a videos folder share it, so fixed names there belong to no one video.
+        if (!item.getCollection().kind().hasFolderPerMovie()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Preview not found");
+        }
+
         Path videoFolder = videoPath.getParent();
 
         if (videoFolder == null || !Files.isDirectory(videoFolder)) {
@@ -869,6 +952,11 @@ public class CollectionService {
                     HttpStatus.BAD_REQUEST,
                     "Invalid media item path"
             );
+        }
+
+        // Files in a videos folder share it, so fixed names there belong to no one video.
+        if (!item.getCollection().kind().hasFolderPerMovie()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Poster not found");
         }
 
         Path videoFolder = videoPath.getParent();

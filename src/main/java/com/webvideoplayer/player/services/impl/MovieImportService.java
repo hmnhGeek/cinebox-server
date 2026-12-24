@@ -252,7 +252,7 @@ public class MovieImportService {
             return reply("The TMDB API key is no longer set.");
         }
 
-        Collection collection = collectionService.getAllCollections()
+        Collection collection = collectionService.getMovieCollections()
                 .stream()
                 .filter(c -> c.getId().equals(plan.collectionId()))
                 .findFirst()
@@ -391,6 +391,7 @@ public class MovieImportService {
             return Optional.of("I can't read that file.");
         }
 
+        // Every kind of collection: a file that belongs to one is never moved out of it.
         for (Collection collection : collectionService.getAllCollections()) {
             Path root = Path.of(collection.getFolder())
                     .toAbsolutePath()

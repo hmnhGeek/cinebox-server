@@ -160,6 +160,13 @@ public class MediaBarService {
                         "Media item not found."
                 ));
 
+        // Videos share their folders, so a thumbnail.* there belongs to no one video.
+        if (!mediaItem.getCollection().kind().hasFolderPerMovie()) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Thumbnail image not found.");
+        }
+
         try {
             return resolveBackdropPath(mediaItem, mediaItem.getCollection());
 
@@ -179,6 +186,7 @@ public class MediaBarService {
 
             if (collection == null
                     || collection.getId() == null
+                    || !collection.kind().hasFilmFeatures()
                     || !currentUser.maySeeMovieCollection(collection.getId())
                     || collection.getFolder() == null
                     || collection.getFolder().isBlank()) {

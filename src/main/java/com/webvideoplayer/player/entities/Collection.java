@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.entities;
 
+import com.webvideoplayer.player.enums.CollectionType;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
@@ -16,6 +17,7 @@ import lombok.NoArgsConstructor;
 @Table(name = "collections")
 public class Collection {
 
+
     @Id
     @GeneratedValue
     @UuidGenerator
@@ -26,4 +28,19 @@ public class Collection {
     private String folder;
 
     private String tagline;
+
+    /** A {@link CollectionType} name. Empty for collections saved before there were kinds. */
+    private String type;
+
+    public Collection(String id, String title, String folder, String tagline) {
+        this(id, title, folder, tagline, null);
+    }
+
+    public String getType() {
+        return type == null ? CollectionType.MOVIES.name() : type;
+    }
+
+    public CollectionType kind() {
+        return CollectionType.of(type);
+    }
 }

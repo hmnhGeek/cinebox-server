@@ -73,6 +73,7 @@ public final class AccessRules {
         member("GET /api/v1/collections");
         member("GET /api/v1/collections/{id}", COLLECTION_ID);
         member("GET /api/v1/collections/{id}/videos", COLLECTION_ID);
+        member("GET /api/v1/collections/{id}/folders", COLLECTION_ID);
         member("GET /api/v1/collections/thumbnail", MEDIA);
         member("GET /api/v1/collections/preview", MEDIA);
         member("GET /api/v1/collections/poster", MEDIA);

@@ -27,7 +27,7 @@ class StatisticsServiceTest {
 
     @Test
     void noAvailableCollectionsMeansNoQueries() {
-        when(collections.getAllCollections()).thenReturn(List.of());
+        when(collections.getMovieCollections()).thenReturn(List.of());
 
         assertEquals(StatisticsDTO.empty(List.of()), service.getStatistics(null));
         verifyNoInteractions(repository);
@@ -35,7 +35,7 @@ class StatisticsServiceTest {
 
     @Test
     void aFilterNarrowsEveryQueryToTheSelectedCollections() {
-        when(collections.getAllCollections()).thenReturn(List.of(
+        when(collections.getMovieCollections()).thenReturn(List.of(
                 new Collection("a", "Small", "unused", null),
                 new Collection("b", "Big", "unused", null)));
 
@@ -51,7 +51,7 @@ class StatisticsServiceTest {
 
     @Test
     void selectingOnlyUnavailableCollectionsRunsNoQueries() {
-        when(collections.getAllCollections()).thenReturn(List.of(
+        when(collections.getMovieCollections()).thenReturn(List.of(
                 new Collection("a", "Small", "unused", null)));
 
         StatisticsDTO result = service.getStatistics(List.of("unavailable"));
@@ -71,7 +71,7 @@ class StatisticsServiceTest {
 
     @Test
     void namesBelowTheTopTenAreCountedAsOthers() {
-        when(collections.getAllCollections()).thenReturn(List.of(
+        when(collections.getMovieCollections()).thenReturn(List.of(
                 new Collection("a", "Small", "unused", null)));
         List<Count> genres = java.util.stream.IntStream.rangeClosed(1, 14)
                 .mapToObj(i -> new Count("Genre " + i, 15 - i))
@@ -87,7 +87,7 @@ class StatisticsServiceTest {
 
     @Test
     void everyMovieIsAnArtworkCandidate() {
-        when(collections.getAllCollections()).thenReturn(List.of(
+        when(collections.getMovieCollections()).thenReturn(List.of(
                 new Collection("a", "Small", "unused", null)));
         when(repository.findMovies(List.of("a"), "local")).thenReturn(java.util.stream.IntStream.range(0, 75)
                 .mapToObj(i -> new MovieRow("m" + i, "a", "Film " + i,
@@ -103,7 +103,7 @@ class StatisticsServiceTest {
     @Test
     void aggregatesMoviesOfAvailableCollections() {
         List<String> ids = List.of("a", "b");
-        when(collections.getAllCollections()).thenReturn(List.of(
+        when(collections.getMovieCollections()).thenReturn(List.of(
                 new Collection("a", "Small", "unused", null),
                 new Collection("b", "Big", "unused", null)));
         when(repository.findMovies(ids, "local")).thenReturn(List.of(

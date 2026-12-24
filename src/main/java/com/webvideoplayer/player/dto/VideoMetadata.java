@@ -47,4 +47,7 @@ public class VideoMetadata {
     private String website;
 
     private String thumbnailUrl;
+
+    /** For a videos collection, the sub-folder the file is in ("2024 / Goa"), empty at the top. */
+    private String folder;
 }

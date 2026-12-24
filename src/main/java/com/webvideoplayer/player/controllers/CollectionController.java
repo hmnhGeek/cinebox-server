@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.webvideoplayer.player.dto.CatalogSyncProgress;
 import com.webvideoplayer.player.dto.CreateCollectionRequest;
+import com.webvideoplayer.player.dto.FolderDTO;
 import com.webvideoplayer.player.dto.PreviewStatusDTO;
 import com.webvideoplayer.player.dto.VideoMetadata;
 import com.webvideoplayer.player.entities.Collection;
@@ -48,7 +49,8 @@ public class CollectionController {
         Collection collection = collectionService.addCollection(
                 request.getTitle(),
                 request.getFolder(),
-                request.getTagline()
+                request.getTagline(),
+                request.getType()
         );
 
         return ResponseEntity
@@ -89,7 +91,9 @@ public class CollectionController {
                             "lastWatched", "watched"}))
             @RequestParam(defaultValue = "title") String sortBy,
             @Parameter(description = "Sort direction", schema = @Schema(allowableValues = {"asc", "desc"}))
-            @RequestParam(defaultValue = "asc") String direction
+            @RequestParam(defaultValue = "asc") String direction,
+            @Parameter(description = "Videos collections: only those directly in this sub-folder")
+            @RequestParam(required = false) String folder
     ) {
 
         Page<VideoMetadata> videos = collectionService.getVideos(
@@ -97,10 +101,16 @@ public class CollectionController {
                 page,
                 size,
                 sortBy,
-                direction
+                direction,
+                folder
         );
 
         return ResponseEntity.ok(videos);
+    }
+
+    @GetMapping("/{id}/folders")
+    public ResponseEntity<List<FolderDTO>> getFolders(@PathVariable String id) {
+        return ResponseEntity.ok(collectionService.getFolders(id));
     }
 
     /*
@@ -358,6 +368,7 @@ public class CollectionController {
     /** Where a collection is on disk is the administrator's business. */
     private Collection forViewer(Collection collection) {
         return currentUser.isAdmin() ? collection
-                : new Collection(collection.getId(), collection.getTitle(), null, collection.getTagline());
+                : new Collection(collection.getId(), collection.getTitle(), null,
+                        collection.getTagline(), collection.getType());
     }
 }

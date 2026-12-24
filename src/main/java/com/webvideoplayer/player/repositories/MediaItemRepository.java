@@ -14,6 +14,11 @@ import java.util.Optional;
 public interface MediaItemRepository
         extends JpaRepository<MediaItem, String> {
 
+    @org.springframework.data.jpa.repository.Query(
+            "SELECT mi FROM MediaItem mi JOIN FETCH mi.collection WHERE mi.id = :id")
+    java.util.Optional<MediaItem> findWithCollection(
+            @org.springframework.data.repository.query.Param("id") String id);
+
     List<MediaItem> findByCollection_IdOrderByTitleAsc(
             String collectionId
     );
@@ -39,15 +44,43 @@ public interface MediaItemRepository
                     LEFT JOIN MediaTechnicalInfo ti ON ti.mediaItem = mi
                     LEFT JOIN WatchProgress pp ON pp.mediaItem = mi AND pp.ownerId = :ownerId
                     WHERE mi.collection.id = :collectionId
+                      AND mi.relativePath LIKE :inFolder ESCAPE '!'
+                      AND mi.relativePath NOT LIKE :deeper ESCAPE '!'
                     """,
             countQuery = """
                     SELECT COUNT(mi) FROM MediaItem mi
                     WHERE mi.collection.id = :collectionId
+                      AND mi.relativePath LIKE :inFolder ESCAPE '!'
+                      AND mi.relativePath NOT LIKE :deeper ESCAPE '!'
                     """
     )
     Page<MediaItem> findPageSortedByRelated(
             @Param("collectionId") String collectionId,
+            @Param("inFolder") String inFolder,
+            @Param("deeper") String deeper,
             @Param("ownerId") String ownerId,
+            Pageable pageable
+    );
+
+    /* The videos directly in one sub-folder; see CollectionService for the two patterns. */
+    @Query(
+            value = """
+                    SELECT mi FROM MediaItem mi
+                    WHERE mi.collection.id = :collectionId
+                      AND mi.relativePath LIKE :inFolder ESCAPE '!'
+                      AND mi.relativePath NOT LIKE :deeper ESCAPE '!'
+                    """,
+            countQuery = """
+                    SELECT COUNT(mi) FROM MediaItem mi
+                    WHERE mi.collection.id = :collectionId
+                      AND mi.relativePath LIKE :inFolder ESCAPE '!'
+                      AND mi.relativePath NOT LIKE :deeper ESCAPE '!'
+                    """
+    )
+    Page<MediaItem> findPageInFolder(
+            @Param("collectionId") String collectionId,
+            @Param("inFolder") String inFolder,
+            @Param("deeper") String deeper,
             Pageable pageable
     );
 

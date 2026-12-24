@@ -38,7 +38,12 @@ public class DashboardService {
             return DashboardDTO.empty();
         }
 
-        List<String> ids = collections.stream().map(Collection::getId).toList();
+        // Every collection is listed, for syncing; the numbers count films only.
+        List<String> films = collections.stream()
+                .filter(collection -> collection.kind().hasFilmFeatures())
+                .map(Collection::getId)
+                .toList();
+        List<String> ids = films.isEmpty() ? List.of("") : films;
 
         Instant lastScannedAt = dashboardRepository
                 .findLastScanned(ids, PageRequest.of(0, 1))
