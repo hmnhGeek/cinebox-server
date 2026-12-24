@@ -16,6 +16,8 @@ import java.time.Instant;
         uniqueConstraints = @UniqueConstraint(name = "uk_users_username", columnNames = "username"))
 public class User {
 
+    static final int BIO_LIMIT = 6000;
+
     @Id
     @Column(nullable = false, updatable = false, length = 64)
     private String id;
@@ -59,7 +61,7 @@ public class User {
     private Boolean recoverySaved;
 
     /** A few words about themselves, written by the person. Null when they have written none. */
-    @Column(name = "bio", length = 600)
+    @Column(name = "bio", length = User.BIO_LIMIT)
     private String bio;
 
     public void clearRecovery() {

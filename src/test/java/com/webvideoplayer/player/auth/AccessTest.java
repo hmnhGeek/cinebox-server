@@ -686,10 +686,8 @@ class AccessTest {
         assertTrue(get("/api/v1/auth/status", member).body().contains("\"bio\":\"Likes old films.\""));
         assertFalse(get("/api/v1/auth/status", admin).body().contains("Likes old films."));
 
-        for (String tooLong : List.of("word ".repeat(61), "a".repeat(601))) {
-            assertEquals(400, call("PUT", "/api/v1/auth/bio", member, "{\"bio\":\"" + tooLong + "\"}").statusCode());
-        }
-        assertEquals(204, call("PUT", "/api/v1/auth/bio", member, "{\"bio\":\"" + "word ".repeat(60) + "\"}").statusCode());
+        assertEquals(400, call("PUT", "/api/v1/auth/bio", member, "{\"bio\":\"" + "a".repeat(6001) + "\"}").statusCode());
+        assertEquals(204, call("PUT", "/api/v1/auth/bio", member, "{\"bio\":\"" + "a".repeat(6000) + "\"}").statusCode());
         assertEquals(401, call("PUT", "/api/v1/auth/bio", null, "{\"bio\":\"x\"}").statusCode());
 
         assertEquals(204, call("PUT", "/api/v1/auth/bio", member, "{\"bio\":\"   \"}").statusCode());

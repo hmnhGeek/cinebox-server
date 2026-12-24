@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Changed
+- An account bio can be up to 6,000 characters; the 60-word limit is gone.
+
 ### Added
 - Tags can be added to or removed from several movies at once. Only movies that need the change are touched, and only the tag lines in their NFO files.
 
