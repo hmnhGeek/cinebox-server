@@ -5,6 +5,7 @@ import com.webvideoplayer.player.auth.CurrentUser;
 import com.webvideoplayer.player.auth.Viewer;
 import com.webvideoplayer.player.backup.BackupException;
 import com.webvideoplayer.player.backup.BackupService;
+import com.webvideoplayer.player.backup.Restarter;
 import com.webvideoplayer.player.utils.LocalRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +38,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class BackupController {
 
     private final BackupService backups;
+    private final Restarter restarter;
     private final CurrentUser currentUser;
     private final AuthService auth;
 
@@ -129,6 +131,16 @@ public class BackupController {
         } catch (BackupException ex) {
             throw refused(ex);
         }
+    }
+
+    /* Only with a confirmed restore waiting, so this cannot be used to restart at will. */
+    @PostMapping("/restore/restart")
+    public void restart(HttpServletRequest request) throws IOException {
+        requireRestore(request);
+        if (!backups.status().restorePending()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "There is no restore waiting.");
+        }
+        restarter.restart();
     }
 
     @DeleteMapping("/restore")

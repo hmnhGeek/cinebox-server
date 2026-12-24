@@ -203,6 +203,7 @@ public final class AccessRules {
         open("GET /api/v1/backup/restore");
         open("POST /api/v1/backup/restore");
         open("POST /api/v1/backup/restore/confirm");
+        open("POST /api/v1/backup/restore/restart");
         open("DELETE /api/v1/backup/restore");
     }
 
