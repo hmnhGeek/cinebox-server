@@ -55,6 +55,7 @@ class VideosCollectionTest {
     @Autowired MediaItemRepository items;
     @Autowired MediaCatalogSyncService sync;
     @Autowired CollectionService catalogue;
+    @Autowired VideoThumbnailService thumbnails;
     @Autowired MediaMetadataManagementService metadata;
 
     @Test
@@ -130,8 +131,11 @@ class VideosCollectionTest {
         metadata.addToVideos(new BulkDetails(ids, java.util.List.of("goa", "Sea"),
                 java.util.List.of(), java.util.List.of("Home")));
 
+        metadata.removeFromVideos(new BulkDetails(ids, java.util.List.of("SEA", "absent"),
+                java.util.List.of(), java.util.List.of()));
+
         var details = metadata.getMetadata(ids.getFirst());
-        assertEquals(java.util.List.of("Goa", "Sea"),
+        assertEquals(java.util.List.of("Goa"),
                 details.getTags().stream().map(t -> t.getName()).toList());
         assertEquals("Asha", details.getActors().getFirst().getName());
         assertEquals("Home", details.getStudios().getFirst().getName());
@@ -156,6 +160,35 @@ class VideosCollectionTest {
         Files.move(DIR.resolve("unplugged"), root);
         sync(id);
         assertEquals(1, byTitle(id).size());
+    }
+
+    @Test
+    void deletingACollectionRemovesOnlyWhatCineBoxMade() throws Exception {
+        Path root = Files.createDirectories(DIR.resolve("cleared"));
+        String[] made = {".cinebox-thumbs/one.mp4.jpg", "trip/.cinebox-thumbs/two.mov.picked.jpg",
+                "trip/.cinebox-previews/two.mov.mp4"};
+        // The videos, a photo thumbnail and a file of the person's own stay.
+        String[] theirs = {"one.mp4", "trip/two.mov", ".cinebox-thumbs/photo.jpg.320.jpg",
+                "trip/.cinebox-previews/notes.txt"};
+        for (String path : made) video(root, path, "x");
+        for (String path : theirs) video(root, path, "x");
+        var collection = collections.save(new Collection(
+                null, "Cleared", root.toString(), "x", CollectionType.VIDEOS.name()));
+
+        collections.delete(collection);
+        catalogue.removeGeneratedFiles(collection);
+
+        for (String path : made) assertTrue(Files.notExists(root.resolve(path)), path);
+        for (String path : theirs) assertTrue(Files.exists(root.resolve(path)), path);
+    }
+
+    @Test
+    void aPictureAskedForAfterDeletionIsNotMade() throws Exception {
+        Path root = Files.createDirectories(DIR.resolve("late"));
+        video(root, "one.mp4", "x");
+
+        assertTrue(thumbnails.thumbnail(root, root.resolve("one.mp4"), () -> false).isEmpty());
+        assertTrue(Files.notExists(root.resolve(".cinebox-thumbs/one.mp4.jpg")));
     }
 
     private void sync(String id) throws IOException {

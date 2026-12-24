@@ -3,15 +3,18 @@ package com.webvideoplayer.player.services.impl;
 import com.webvideoplayer.player.utils.FfmpegExecutables;
 import com.webvideoplayer.player.utils.PreviewFiles;
 import com.webvideoplayer.player.utils.VideoDurationUtils;
+import com.webvideoplayer.player.utils.VideoFolders;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.io.IOException;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -19,6 +22,10 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReadWriteLock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
 
 /**
  * The picture of one video in a videos collection. An image of the same name beside the video
@@ -36,10 +43,15 @@ public class VideoThumbnailService {
     /** Frames read at once, so opening a large folder does not take over the computer. */
     private final Semaphore turns = new Semaphore(2);
 
+    /* Making a picture reads, clearing a deleted collection writes: the clearing waits for
+     * pictures being made, and one still queued then sees its video is gone. */
+    private final ReadWriteLock writing = new ReentrantReadWriteLock(true);
+
     /** Videos that gave no frame, with their date then, so they are not tried on every visit. */
     private final Map<Path, Long> failed = new ConcurrentHashMap<>();
 
-    public Optional<Path> thumbnail(Path collectionFolder, Path video) throws IOException {
+    public Optional<Path> thumbnail(Path collectionFolder, Path video,
+                                    BooleanSupplier stillListed) throws IOException {
         // Real paths, so a link cannot lead outside the collection.
         if (!Files.isRegularFile(video)
                 || !video.toRealPath().startsWith(collectionFolder.toRealPath())) {
@@ -80,12 +92,18 @@ public class VideoThumbnailService {
 
         try {
             turns.acquire();
+            writing.readLock().lock();
             try {
+                // The collection may have been deleted while this waited its turn.
+                if (!stillListed.getAsBoolean()) {
+                    return Optional.empty();
+                }
                 if (!isCurrent(saved, modified)) {
                     create(video, saved, null);
                 }
                 return Optional.of(saved);
             } finally {
+                writing.readLock().unlock();
                 turns.release();
             }
         } catch (InterruptedException e) {
@@ -122,10 +140,12 @@ public class VideoThumbnailService {
 
         try {
             turns.acquire();
+            writing.readLock().lock();
             try {
                 create(video, picked(video), seconds);
                 return true;
             } finally {
+                writing.readLock().unlock();
                 turns.release();
             }
         } catch (InterruptedException e) {
@@ -134,6 +154,70 @@ public class VideoThumbnailService {
         } catch (IOException e) {
             log.warn("No thumbnail for {}: {}", video, e.getMessage());
             return false;
+        }
+    }
+
+    /* The names CineBox gives what it saves. All carry the video's own extension, so photo
+     * thumbnails, which share the folder name, and anything a person put there do not match. */
+    private static final Pattern MADE_THUMBNAIL = Pattern.compile(
+            "(?i).+\\.(mp4|mkv|avi|mov|webm|m4v|ts)(\\.picked)?\\.jpg|thumb\\d+\\.part");
+    private static final Pattern MADE_PREVIEW = Pattern.compile(
+            "(?i).+\\.(mp4|mkv|avi|mov|webm|m4v|ts)\\.mp4(\\.part)?");
+
+    /**
+     * Removes the pictures and previews CineBox saved under a videos collection's folder, and
+     * the hidden folders once empty. Folders under {@code keep} belong to another collection.
+     */
+    public void removeGenerated(Path collectionFolder, List<Path> keep) {
+        writing.writeLock().lock();
+        try {
+            List<Path> kept = new ArrayList<>();
+            for (Path other : keep) {
+                if (Files.isDirectory(other)) {
+                    kept.add(other.toRealPath());
+                }
+            }
+
+            for (Path folder : VideoFolders.folders(collectionFolder)) {
+                if (kept.stream().noneMatch(folder::startsWith)) {
+                    removeMade(folder.resolve(THUMB_FOLDER), MADE_THUMBNAIL);
+                    removeMade(folder.resolve(PreviewFiles.VIDEO_PREVIEW_FOLDER), MADE_PREVIEW);
+                }
+            }
+        } catch (IOException e) {
+            // An unavailable folder keeps its files; the collection is removed all the same.
+            log.warn("Saved pictures and previews were not removed: {}", e.getMessage());
+        } finally {
+            writing.writeLock().unlock();
+        }
+    }
+
+    private static void removeMade(Path folder, Pattern made) {
+        if (!Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+
+        boolean empty = true;
+        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder)) {
+            for (Path file : files) {
+                if (Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+                        && made.matcher(file.getFileName().toString()).matches()) {
+                    Files.delete(file);
+                } else {
+                    empty = false;
+                }
+            }
+        } catch (IOException e) {
+            log.warn("Could not clear {}: {}", folder, e.getMessage());
+            return;
+        }
+
+        if (empty) {
+            try {
+                Files.delete(folder);
+            } catch (IOException e) {
+                log.warn("Could not remove {}: {}", folder, e.getMessage());
+            }
         }
     }
 

@@ -4,6 +4,11 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- Remove tags, people and studios from many videos at once.
+- The dashboard data includes numbers for videos collections.
+- Deleting a videos collection also removes the thumbnails and previews CineBox saved beside the videos, including while pictures are still being made.
+
 ### Fixed
 - Videos collections: a collection folder that is a link is scanned.
 

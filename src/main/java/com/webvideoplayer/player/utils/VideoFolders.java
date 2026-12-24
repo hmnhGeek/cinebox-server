@@ -89,6 +89,28 @@ public final class VideoFolders {
         return new Scan(videos, complete[0]);
     }
 
+    /** The folder itself and every folder inside it that a scan looks into. */
+    public static List<Path> folders(Path root) throws IOException {
+        List<Path> folders = new ArrayList<>();
+        Files.walkFileTree(root.toRealPath(), new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                if (!folders.isEmpty()
+                        && (attrs.isOther() || dir.getFileName().toString().startsWith("."))) {
+                    return FileVisitResult.SKIP_SUBTREE;
+                }
+                folders.add(dir);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFileFailed(Path file, IOException error) {
+                return FileVisitResult.CONTINUE;
+            }
+        });
+        return folders;
+    }
+
     static boolean isVideo(String fileName) {
         int dot = fileName.lastIndexOf('.');
         // A leading dot is a hidden file, such as the "._name.mp4" files some systems leave.

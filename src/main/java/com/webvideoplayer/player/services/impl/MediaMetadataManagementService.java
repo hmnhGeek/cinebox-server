@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.stream.Stream;
+import java.util.stream.Collectors;
+import java.util.Set;
 import com.webvideoplayer.player.dto.BulkDetails;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -123,6 +125,57 @@ public class MediaMetadataManagementService {
         }
 
         return request.ids().size();
+    }
+
+    /* Takes tags, people and studios off several videos; names a video lacks are ignored. */
+    @Transactional
+    public int removeFromVideos(BulkDetails request) {
+
+        if (request == null || request.ids() == null || request.ids().isEmpty()
+                || request.ids().size() > MOST_AT_ONCE) {
+            throw new IllegalArgumentException(
+                    "Choose between 1 and " + MOST_AT_ONCE + " videos.");
+        }
+
+        Set<String> tags = keys(request.tags());
+        Set<String> people = keys(request.people());
+        Set<String> studios = keys(request.studios());
+
+        if (tags.isEmpty() && people.isEmpty() && studios.isEmpty()) {
+            throw new IllegalArgumentException("Choose a tag, a person or a studio to remove.");
+        }
+
+        for (String id : request.ids()) {
+            MediaItem item = getMediaItem(id);
+
+            if (item.getCollection().kind().hasFolderPerMovie()) {
+                throw new IllegalArgumentException("Only videos can be edited together.");
+            }
+
+            VideoMetadata details = getMetadata(id);
+
+            details.setTags(details.getTags().stream()
+                    .filter(tag -> !tags.contains(key(tag.getName()))).toList());
+            details.setActors(details.getActors().stream()
+                    .filter(actor -> !people.contains(key(actor.getName()))).toList());
+            details.setStudio(null);
+            details.setStudios(details.getStudios().stream()
+                    .filter(studio -> !studios.contains(key(studio.getName()))).toList());
+
+            applyMetadata(item, details);
+        }
+
+        return request.ids().size();
+    }
+
+    private Set<String> keys(List<String> values) {
+        return names(values).stream()
+                .map(MediaMetadataManagementService::key)
+                .collect(Collectors.toSet());
+    }
+
+    private static String key(String name) {
+        return name.trim().toLowerCase(Locale.ROOT);
     }
 
     private List<String> names(List<String> values) {

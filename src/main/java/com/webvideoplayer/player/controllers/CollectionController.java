@@ -66,7 +66,14 @@ public class CollectionController {
             @PathVariable String id
     ) {
 
+        Collection deleted = collectionService.getCollectionById(id);
+        if (!deleted.kind().hasFolderPerMovie()) {
+            // A running preview job would write into the folder being cleared.
+            collectionService.cancelPreviews(id);
+        }
+
         collectionService.deleteCollection(id);
+        collectionService.removeGeneratedFiles(deleted);
 
         return ResponseEntity.noContent().build();
     }

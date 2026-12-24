@@ -31,6 +31,15 @@ public class MediaMetadataController {
         }
     }
 
+    @PostMapping("/bulk-details/remove")
+    public java.util.Map<String, Integer> removeFromVideos(@RequestBody BulkDetails request) {
+        try {
+            return java.util.Map.of("updated", metadataService.removeFromVideos(request));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+    }
+
     /*
      * Returns editable metadata from SQLite.
      */

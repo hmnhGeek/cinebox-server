@@ -174,6 +174,34 @@ public class CollectionService {
     }
 
     /*
+     * After a videos collection is deleted: what CineBox saved beside its videos goes too.
+     * The videos, and movie collections, are never touched.
+     */
+    public void removeGeneratedFiles(Collection deleted) {
+
+        if (deleted.kind() != CollectionType.VIDEOS) {
+            return;
+        }
+
+        Path root = Paths.get(deleted.getFolder()).toAbsolutePath().normalize();
+        List<Path> keep = new ArrayList<>();
+
+        for (Collection other : collectionRepository.findAll()) {
+            if (other.kind() != CollectionType.VIDEOS) {
+                continue;
+            }
+            Path folder = Paths.get(other.getFolder()).toAbsolutePath().normalize();
+            // Inside a videos collection that stays: its files are that collection's too.
+            if (root.startsWith(folder)) {
+                return;
+            }
+            keep.add(folder);
+        }
+
+        videoThumbnails.removeGenerated(root, keep);
+    }
+
+    /*
      * Returns a page of videos from a collection.
      *
      * Pagination is performed by the database. Only the records
@@ -864,7 +892,8 @@ public class CollectionService {
 
         // A video's own picture: one placed beside it, else a frame taken from it.
         if (!item.getCollection().kind().hasFolderPerMovie()) {
-            return videoThumbnails.thumbnail(collectionFolder, videoPath)
+            return videoThumbnails.thumbnail(collectionFolder, videoPath,
+                            () -> mediaItemRepository.existsById(mediaItemId))
                     .map(FileSystemResource::new)
                     .orElseThrow(() -> new ResponseStatusException(
                             HttpStatus.NOT_FOUND, "Thumbnail not found"));
