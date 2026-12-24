@@ -47,9 +47,8 @@ public class Accounts {
     /** Trimmed; null when nothing is left. */
     public String bio(String entered) {
         String text = entered == null ? "" : entered.replace("\r\n", "\n").strip();
-        // The length limit stops one endless "word" getting through.
-        if (text.length() > 600 || text.split("\\s+").length > 60) {
-            throw bad("A bio is at most 60 words.");
+        if (text.length() > User.BIO_LIMIT) {
+            throw bad("A bio is at most 6,000 characters.");
         }
         return text.isEmpty() ? null : text;
     }
