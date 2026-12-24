@@ -1,7 +1,6 @@
 package com.webvideoplayer.player.controllers;
 
 import com.webvideoplayer.player.dto.BulkDetails;
-import com.webvideoplayer.player.dto.NameSuggestions;
 import com.webvideoplayer.player.dto.MetadataOperationResponseDTO;
 import com.webvideoplayer.player.dto.NfoSyncStatusDTO;
 import com.webvideoplayer.player.dto.VideoMetadata;
@@ -30,11 +29,6 @@ public class MediaMetadataController {
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
         }
-    }
-
-    @GetMapping("/name-suggestions")
-    public NameSuggestions suggestions() {
-        return metadataService.suggestions();
     }
 
     /*

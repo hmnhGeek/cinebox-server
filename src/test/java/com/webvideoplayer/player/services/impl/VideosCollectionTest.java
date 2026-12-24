@@ -24,6 +24,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mockStatic;
@@ -134,6 +135,27 @@ class VideosCollectionTest {
                 details.getTags().stream().map(t -> t.getName()).toList());
         assertEquals("Asha", details.getActors().getFirst().getName());
         assertEquals("Home", details.getStudios().getFirst().getName());
+    }
+
+    @Test
+    void anUnavailableFolderIsHiddenAndNothingIsForgotten() throws Exception {
+        Path root = Files.createDirectories(DIR.resolve("removable"));
+        video(root, "trip/one.mp4", "1");
+        String id = collections.save(new Collection(
+                null, "Away", root.toString(), "x", CollectionType.VIDEOS.name())).getId();
+        sync(id);
+
+        Files.move(root, DIR.resolve("unplugged"));
+
+        assertThrows(IOException.class, () -> sync(id));
+        assertEquals(1, byTitle(id).size());
+        assertTrue(catalogue.getAllAvailableCollections().stream()
+                .noneMatch(c -> c.getId().equals(id)));
+
+        // Back again, with the same record.
+        Files.move(DIR.resolve("unplugged"), root);
+        sync(id);
+        assertEquals(1, byTitle(id).size());
     }
 
     private void sync(String id) throws IOException {

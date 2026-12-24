@@ -43,10 +43,13 @@ public final class VideoFolders {
         List<Path> videos = new ArrayList<>();
         boolean[] complete = {true};
 
-        Files.walkFileTree(root, new SimpleFileVisitor<>() {
+        // The collection folder itself may be a link; links inside it are not followed.
+        Path real = root.toRealPath();
+
+        Files.walkFileTree(real, new SimpleFileVisitor<>() {
             @Override
             public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
-                if (dir.equals(root)) {
+                if (dir.equals(real)) {
                     return FileVisitResult.CONTINUE;
                 }
                 String name = dir.getFileName().toString();
@@ -62,7 +65,7 @@ public final class VideoFolders {
             @Override
             public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                 if (attrs.isRegularFile() && isVideo(file.getFileName().toString())) {
-                    videos.add(file);
+                    videos.add(root.resolve(real.relativize(file)));
                 }
                 return FileVisitResult.CONTINUE;
             }

@@ -99,7 +99,6 @@ public final class AccessRules {
         member("GET /api/v1/media-items/{mediaItemId}/metadata", MEDIA);
         admin("PUT /api/v1/media-items/{mediaItemId}/metadata");
         admin("POST /api/v1/media-items/bulk-details");
-        admin("GET /api/v1/media-items/name-suggestions");
         admin("PUT /api/v1/collections/thumbnail");
         admin("POST /api/v1/media-items/{mediaItemId}/nfo/reimport");
         admin("POST /api/v1/media-items/{mediaItemId}/nfo/sync");

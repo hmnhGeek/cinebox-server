@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.stream.Stream;
 import com.webvideoplayer.player.dto.BulkDetails;
-import com.webvideoplayer.player.dto.NameSuggestions;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -124,15 +123,6 @@ public class MediaMetadataManagementService {
         }
 
         return request.ids().size();
-    }
-
-    /* Names already in use, offered while typing. */
-    @Transactional(readOnly = true)
-    public NameSuggestions suggestions() {
-        return new NameSuggestions(
-                names(tagRepository.findAll().stream().map(Tag::getName).toList()),
-                names(personRepository.findAll().stream().map(Person::getName).toList()),
-                names(studioRepository.findAll().stream().map(Studio::getName).toList()));
     }
 
     private List<String> names(List<String> values) {

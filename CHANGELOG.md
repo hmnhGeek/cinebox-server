@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Fixed
+- Videos collections: a collection folder that is a link is scanned.
+
 ### Added
 - Videos collections: edit a title, tags, people and studios, or add names to many videos at once.
 - Hover previews for videos of 30 seconds or more, made only on request, in a hidden `.cinebox-previews` folder.
