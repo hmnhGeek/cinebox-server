@@ -4,25 +4,17 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
-### Changed
-- An account bio can be up to 6,000 characters; the 60-word limit is gone.
+## 2.1.0 - 2026-12-24
+
+Release of CineBox 2.1.0: Videos collections, backup and restore, and bulk tagging.
 
 ### Added
 - Tags can be added to or removed from several movies at once. Only movies that need the change are touched, and only the tag lines in their NFO files.
-
-### Added
 - CineBox can restart itself to apply a restore.
 - Backup and restore of the database, keys and pictures in one file, password-protected unless you choose otherwise, on the computer CineBox runs on. A restore is applied at the next start and the replaced data is kept.
-
-### Added
 - Remove tags, people and studios from many videos at once.
 - The dashboard data includes numbers for videos collections.
 - Deleting a videos collection also removes the thumbnails and previews CineBox saved beside the videos, including while pictures are still being made.
-
-### Fixed
-- Videos collections: a collection folder that is a link is scanned.
-
-### Added
 - Videos collections: edit a title, tags, people and studios, or add names to many videos at once.
 - Hover previews for every video, made only on request, in a hidden `.cinebox-previews` folder.
 - Choosing the frame used as a video's thumbnail. A renamed video keeps its pictures and preview.
@@ -31,7 +23,11 @@ All notable changes to this project are recorded here. Every commit adds an entr
 - `GET /api/v1/collections/{id}/folders`, and a `folder` filter on a collection's videos.
 
 ### Changed
+- An account bio can be up to 6,000 characters; the 60-word limit is gone.
 - Collections have a type (a new optional column; existing collections are movie collections). Videos collections are left out of the media bar, film statistics, Knox, TMDB import, movie previews and NFO.
+
+### Fixed
+- Videos collections: a collection folder that is a link is scanned.
 
 ## 2.0.0 - 2026-12-23
 
