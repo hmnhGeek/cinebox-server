@@ -14,7 +14,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ### Added
 - Videos collections: edit a title, tags, people and studios, or add names to many videos at once.
-- Hover previews for videos of 30 seconds or more, made only on request, in a hidden `.cinebox-previews` folder.
+- Hover previews for every video, made only on request, in a hidden `.cinebox-previews` folder.
 - Choosing the frame used as a video's thumbnail. A renamed video keeps its pictures and preview.
 - Videos collections: a folder of video files and its sub-folders, listed together with no NFO needed. Titles come from the file names, and a renamed or moved file keeps its record.
 - Thumbnails for those videos, saved in a hidden `.cinebox-thumbs` folder beside them, or an image of the same name if there is one.

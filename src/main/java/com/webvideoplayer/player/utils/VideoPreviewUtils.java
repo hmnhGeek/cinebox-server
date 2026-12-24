@@ -336,7 +336,8 @@ public final class VideoPreviewUtils {
                 );
             }
 
-            verify(tempPath);
+            // A clip shorter than the usual minimum cannot give a longer preview.
+            verify(tempPath, Math.min(MIN_VALID_SECONDS, durationSeconds / 2));
 
             move(tempPath, finalPath);
             success = true;
@@ -418,7 +419,7 @@ public final class VideoPreviewUtils {
         }
     }
 
-    private static void verify(Path file) throws IOException {
+    private static void verify(Path file, double shortest) throws IOException {
 
         if (!Files.isRegularFile(file) || Files.size(file) == 0) {
             throw new IOException("ffmpeg produced an empty file.");
@@ -433,7 +434,7 @@ public final class VideoPreviewUtils {
             throw new IOException("Interrupted while checking the preview.");
         }
 
-        if (seconds < MIN_VALID_SECONDS) {
+        if (seconds < shortest) {
             throw new IOException("The created preview is too short.");
         }
     }

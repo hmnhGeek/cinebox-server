@@ -44,8 +44,6 @@ public class PreviewTargetService {
         }
     }
 
-    /** Videos shorter than this need no preview: the clip is as quick to watch. */
-    private static final long SHORTEST_PREVIEWED_SECONDS = 30;
 
     public record Resolution(
             List<Target> toCreate,
@@ -58,8 +56,7 @@ public class PreviewTargetService {
     private record ItemRef(
             String id,
             String title,
-            String relativePath,
-            Long durationSeconds
+            String relativePath
     ) {
     }
 
@@ -140,11 +137,9 @@ public class PreviewTargetService {
             Path folder = video.getParent();
 
             if (!catalogue.folderPerMovie()) {
-                if (item.durationSeconds() != null
-                        && item.durationSeconds() >= SHORTEST_PREVIEWED_SECONDS) {
-                    byFolder.putIfAbsent(video, new Target(item.id(), item.title(), video,
-                            folder, PreviewFiles.videoPreviewPath(video)));
-                }
+                // Every video gets its own, however short.
+                byFolder.putIfAbsent(video, new Target(item.id(), item.title(), video,
+                        folder, PreviewFiles.videoPreviewPath(video)));
                 continue;
             }
 
@@ -195,8 +190,7 @@ public class PreviewTargetService {
             items.add(new ItemRef(
                     item.getId(),
                     item.getTitle(),
-                    item.getRelativePath(),
-                    item.getDurationSeconds()
+                    item.getRelativePath()
             ));
         }
 
