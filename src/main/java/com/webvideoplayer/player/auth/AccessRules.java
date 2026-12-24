@@ -194,6 +194,16 @@ public final class AccessRules {
         admin("GET /api/v1/dashboard/sync-all");
         admin("POST /api/v1/dashboard/sync-all");
         admin("GET /api/v1/folders");
+
+        // Backup and restore. All also require this computer (BackupController); restore is open
+        // to everyone only while CineBox has no account yet.
+        admin("GET /api/v1/backup/status");
+        admin("POST /api/v1/backup");
+        admin("GET /api/v1/backup/download/{token}");
+        open("GET /api/v1/backup/restore");
+        open("POST /api/v1/backup/restore");
+        open("POST /api/v1/backup/restore/confirm");
+        open("DELETE /api/v1/backup/restore");
     }
 
     private AccessRules() {
