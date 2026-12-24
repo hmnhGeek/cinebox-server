@@ -13,7 +13,6 @@ All notable changes to this project are recorded here. Every commit adds an entr
 - `GET /api/v1/collections/{id}/folders`, and a `folder` filter on a collection's videos.
 
 ### Changed
-- The Actors page lists film actors only, so people tagged in personal videos do not appear there.
 - Collections have a type (a new optional column; existing collections are movie collections). Videos collections are left out of the media bar, film statistics, Knox, TMDB import, movie previews and NFO.
 
 ## 2.0.0 - 2026-12-23
