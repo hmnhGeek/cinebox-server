@@ -1,6 +1,7 @@
 package com.webvideoplayer.player.controllers;
 
 import com.webvideoplayer.player.dto.BulkDetails;
+import com.webvideoplayer.player.dto.BulkResult;
 import com.webvideoplayer.player.dto.MetadataOperationResponseDTO;
 import com.webvideoplayer.player.dto.NfoSyncStatusDTO;
 import com.webvideoplayer.player.dto.VideoMetadata;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/media-items")
@@ -21,23 +23,42 @@ public class MediaMetadataController {
     private final MediaMetadataManagementService metadataService;
     private final NfoSyncService nfoSyncService;
 
-    /* Videos collections: the same tags, people or studios for several videos. */
+    /* The same names for several items: tags for films; tags, people or studios for videos. */
     @PostMapping("/bulk-details")
-    public java.util.Map<String, Integer> addToVideos(@RequestBody BulkDetails request) {
+    public Map<String, Integer> addToMany(@RequestBody BulkDetails request) {
         try {
-            return java.util.Map.of("updated", metadataService.addToVideos(request));
+            return finish(metadataService.addToMany(request));
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
         }
     }
 
     @PostMapping("/bulk-details/remove")
-    public java.util.Map<String, Integer> removeFromVideos(@RequestBody BulkDetails request) {
+    public Map<String, Integer> removeFromMany(@RequestBody BulkDetails request) {
         try {
-            return java.util.Map.of("updated", metadataService.removeFromVideos(request));
+            return finish(metadataService.removeFromMany(request));
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
         }
+    }
+
+    /* The NFO files follow once the database is saved; one that fails does not undo it. */
+    private Map<String, Integer> finish(BulkResult result) {
+        int nfoFailed = 0;
+
+        for (BulkResult.TagChange change : result.tagChanges()) {
+            NfoSyncStatusDTO status = nfoSyncService.changeTags(
+                    change.mediaItemId(), change.added(), change.removed());
+
+            if ("FAILED".equals(status.getStatus())) {
+                nfoFailed++;
+            }
+        }
+
+        return Map.of(
+                "updated", result.updated(),
+                "unchanged", result.unchanged(),
+                "nfoFailed", nfoFailed);
     }
 
     /*

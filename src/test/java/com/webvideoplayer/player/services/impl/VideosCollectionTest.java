@@ -126,12 +126,12 @@ class VideosCollectionTest {
         sync(id);
         var ids = byTitle(id).values().stream().map(MediaItem::getId).toList();
 
-        metadata.addToVideos(new BulkDetails(ids, java.util.List.of("Goa"),
+        metadata.addToMany(new BulkDetails(ids, java.util.List.of("Goa"),
                 java.util.List.of("Asha"), java.util.List.of()));
-        metadata.addToVideos(new BulkDetails(ids, java.util.List.of("goa", "Sea"),
+        metadata.addToMany(new BulkDetails(ids, java.util.List.of("goa", "Sea"),
                 java.util.List.of(), java.util.List.of("Home")));
 
-        metadata.removeFromVideos(new BulkDetails(ids, java.util.List.of("SEA", "absent"),
+        metadata.removeFromMany(new BulkDetails(ids, java.util.List.of("SEA", "absent"),
                 java.util.List.of(), java.util.List.of()));
 
         var details = metadata.getMetadata(ids.getFirst());

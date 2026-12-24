@@ -83,16 +83,14 @@ public class MediaMetadataManagementService {
 
     private static final int MOST_AT_ONCE = 500;
 
-    /* Adds tags, people and studios to several videos, keeping what each already has. */
+    /*
+     * Adds tags, people and studios to several items, keeping what each already has. Films take
+     * tags only, and only their tag links are touched.
+     */
     @Transactional
-    public int addToVideos(BulkDetails request) {
+    public BulkResult addToMany(BulkDetails request) {
 
-        if (request == null || request.ids() == null || request.ids().isEmpty()
-                || request.ids().size() > MOST_AT_ONCE) {
-            throw new IllegalArgumentException(
-                    "Choose between 1 and " + MOST_AT_ONCE + " videos.");
-        }
-
+        List<String> ids = chosen(request);
         List<String> tags = names(request.tags());
         List<String> people = names(request.people());
         List<String> studios = names(request.studios());
@@ -101,11 +99,22 @@ public class MediaMetadataManagementService {
             throw new IllegalArgumentException("Enter a tag, a person or a studio to add.");
         }
 
-        for (String id : request.ids()) {
+        List<BulkResult.TagChange> filmChanges = new ArrayList<>();
+        int updated = 0;
+
+        for (String id : ids) {
             MediaItem item = getMediaItem(id);
 
             if (item.getCollection().kind().hasFolderPerMovie()) {
-                throw new IllegalArgumentException("Only videos can be edited together.");
+                requireTagsOnly(people, studios);
+
+                List<String> added = addTags(item, tags);
+
+                if (!added.isEmpty()) {
+                    filmChanges.add(new BulkResult.TagChange(id, added, List.of()));
+                    updated++;
+                }
+                continue;
             }
 
             VideoMetadata details = getMetadata(id);
@@ -122,21 +131,17 @@ public class MediaMetadataManagementService {
                     studios.stream().map(name -> StudioDTO.builder().name(name).build())).toList());
 
             applyMetadata(item, details);
+            updated++;
         }
 
-        return request.ids().size();
+        return new BulkResult(updated, ids.size() - updated, filmChanges);
     }
 
-    /* Takes tags, people and studios off several videos; names a video lacks are ignored. */
+    /* Takes tags, people and studios off several items; names an item lacks are ignored. */
     @Transactional
-    public int removeFromVideos(BulkDetails request) {
+    public BulkResult removeFromMany(BulkDetails request) {
 
-        if (request == null || request.ids() == null || request.ids().isEmpty()
-                || request.ids().size() > MOST_AT_ONCE) {
-            throw new IllegalArgumentException(
-                    "Choose between 1 and " + MOST_AT_ONCE + " videos.");
-        }
-
+        List<String> ids = chosen(request);
         Set<String> tags = keys(request.tags());
         Set<String> people = keys(request.people());
         Set<String> studios = keys(request.studios());
@@ -145,11 +150,22 @@ public class MediaMetadataManagementService {
             throw new IllegalArgumentException("Choose a tag, a person or a studio to remove.");
         }
 
-        for (String id : request.ids()) {
+        List<BulkResult.TagChange> filmChanges = new ArrayList<>();
+        int updated = 0;
+
+        for (String id : ids) {
             MediaItem item = getMediaItem(id);
 
             if (item.getCollection().kind().hasFolderPerMovie()) {
-                throw new IllegalArgumentException("Only videos can be edited together.");
+                requireTagsOnly(people, studios);
+
+                List<String> removed = removeTags(item, tags);
+
+                if (!removed.isEmpty()) {
+                    filmChanges.add(new BulkResult.TagChange(id, List.of(), removed));
+                    updated++;
+                }
+                continue;
             }
 
             VideoMetadata details = getMetadata(id);
@@ -163,9 +179,66 @@ public class MediaMetadataManagementService {
                     .filter(studio -> !studios.contains(key(studio.getName()))).toList());
 
             applyMetadata(item, details);
+            updated++;
         }
 
-        return request.ids().size();
+        return new BulkResult(updated, ids.size() - updated, filmChanges);
+    }
+
+    private static List<String> chosen(BulkDetails request) {
+        if (request == null || request.ids() == null || request.ids().isEmpty()
+                || request.ids().size() > MOST_AT_ONCE) {
+            throw new IllegalArgumentException(
+                    "Choose between 1 and " + MOST_AT_ONCE + " titles.");
+        }
+        return request.ids().stream().distinct().toList();
+    }
+
+    private static void requireTagsOnly(java.util.Collection<String> people,
+                                        java.util.Collection<String> studios) {
+        if (!people.isEmpty() || !studios.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Only tags can be changed for several movies at once.");
+        }
+    }
+
+    /* The names that were new to this item. */
+    private List<String> addTags(MediaItem item, List<String> names) {
+
+        Set<String> has = mediaItemTagRepository.findByMediaItem_Id(item.getId()).stream()
+                .map(link -> link.getTag().getNormalizedName())
+                .collect(Collectors.toCollection(HashSet::new));
+
+        List<String> added = new ArrayList<>();
+
+        for (String name : names) {
+            if (!has.add(normalize(name))) {
+                continue;
+            }
+
+            MediaItemTag link = new MediaItemTag();
+            link.setMediaItem(item);
+            link.setTag(getOrCreateTag(name));
+            mediaItemTagRepository.save(link);
+            // The library's spelling, so the NFO agrees with what CineBox shows.
+            added.add(link.getTag().getName());
+        }
+
+        return added;
+    }
+
+    /* The names that this item had. */
+    private List<String> removeTags(MediaItem item, Set<String> keys) {
+
+        List<MediaItemTag> links = mediaItemTagRepository.findByMediaItem_Id(item.getId()).stream()
+                .filter(link -> keys.contains(link.getTag().getNormalizedName()))
+                .toList();
+
+        List<String> removed = links.stream().map(link -> link.getTag().getName()).toList();
+
+        mediaItemTagRepository.deleteAll(links);
+
+        return removed;
     }
 
     private Set<String> keys(List<String> values) {
