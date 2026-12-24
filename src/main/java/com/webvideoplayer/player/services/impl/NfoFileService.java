@@ -7,6 +7,8 @@ import com.webvideoplayer.player.dto.NfoMetadata;
 import com.webvideoplayer.player.dto.VideoMetadata;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import java.util.HashSet;
+import java.util.Set;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -120,6 +122,55 @@ public class NfoFileService {
 
     public boolean hasNfoFile(Path movieFolder) throws IOException {
         return findNfoFile(movieFolder) != null;
+    }
+
+    /* Adds and removes tag lines in an existing NFO; everything else stays as it was. */
+    public void changeTags(Path movieFolder, List<String> added, List<String> removed)
+            throws IOException {
+
+        Path nfoFile = movieFolder == null || !Files.isWritable(movieFolder)
+                ? null
+                : findNfoFile(movieFolder);
+
+        if (nfoFile == null) {
+            throw new IOException("The NFO file is unavailable or not writable: " + movieFolder);
+        }
+
+        try {
+            Document document = newDocumentBuilderFactory()
+                    .newDocumentBuilder()
+                    .parse(nfoFile.toFile());
+
+            document.getDocumentElement().normalize();
+
+            Element root = document.getDocumentElement();
+            Set<String> present = new HashSet<>();
+
+            for (Element tag : getDirectChildElements(root, "tag")) {
+                String name = tag.getTextContent().trim();
+
+                if (removed.stream().anyMatch(name::equalsIgnoreCase)) {
+                    root.removeChild(tag);
+                } else {
+                    present.add(name.toLowerCase(Locale.ROOT));
+                }
+            }
+
+            for (String name : added) {
+                if (present.add(name.toLowerCase(Locale.ROOT))) {
+                    Element tag = document.createElement("tag");
+                    tag.setTextContent(name);
+                    root.appendChild(tag);
+                }
+            }
+
+            writeAtomically(document, nfoFile);
+
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("Failed to write NFO file: " + nfoFile, e);
+        }
     }
 
     public void writeNfo(

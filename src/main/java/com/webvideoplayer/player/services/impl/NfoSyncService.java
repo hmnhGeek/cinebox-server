@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -51,6 +52,37 @@ public class NfoSyncService {
 
             nfoFileService.writeNfo(movieFolder, metadata);
 
+            status.setStatus("SYNCED");
+            status.setErrorMessage(null);
+            status.setLastSyncedAt(Instant.now());
+
+        } catch (Exception e) {
+            status.setStatus("FAILED");
+            status.setErrorMessage(limitErrorMessage(e));
+        }
+
+        return toDTO(nfoStatusRepository.save(status));
+    }
+
+    /*
+     * Follows a tag change in the NFO file, leaving the rest of it as it is. A film with no NFO,
+     * or whose last write did not finish, gets the full write that editing one film does.
+     */
+    @Transactional
+    public NfoSyncStatusDTO changeTags(String mediaItemId, List<String> added, List<String> removed) {
+        MediaItem item = getMediaItem(mediaItemId);
+        MediaItemNfoStatus status = getOrCreateStatus(item);
+        boolean behind = status.getId() != null && !"SYNCED".equals(status.getStatus());
+
+        try {
+            Path movieFolder = resolveMovieFolder(item);
+
+            if (behind || !nfoFileService.hasNfoFile(movieFolder)) {
+                return synchronize(mediaItemId);
+            }
+
+            status.setLastAttemptAt(Instant.now());
+            nfoFileService.changeTags(movieFolder, added, removed);
             status.setStatus("SYNCED");
             status.setErrorMessage(null);
             status.setLastSyncedAt(Instant.now());

@@ -5,6 +5,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- Tags can be added to or removed from several movies at once. Only movies that need the change are touched, and only the tag lines in their NFO files.
+
+### Added
 - CineBox can restart itself to apply a restore.
 - Backup and restore of the database, keys and pictures in one file, password-protected unless you choose otherwise, on the computer CineBox runs on. A restore is applied at the next start and the replaced data is kept.
 
