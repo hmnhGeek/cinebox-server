@@ -197,7 +197,8 @@ public class FavoriteService {
                 metadata == null ? null : metadata.getYear(),
                 metadata == null ? null : metadata.getRuntimeMinutes(),
                 genres,
-                POSTER_URL + item.getId(),
+                (item.getCollection().kind().hasFolderPerMovie() ? POSTER_URL : THUMBNAIL_URL)
+                        + item.getId(),
                 THUMBNAIL_URL + item.getId(),
                 favorite.getCreatedAt()
         );

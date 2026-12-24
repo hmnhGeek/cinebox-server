@@ -147,7 +147,8 @@ public class SyncAllService {
 
         // An unattended run must never reconcile against a folder that is
         // readable but empty: that looks the same as a drive that is not mounted.
-        if (!hasMovieFolders(Path.of(collection.getFolder()))) {
+        if (collection.kind().hasFolderPerMovie()
+                && !hasMovieFolders(Path.of(collection.getFolder()))) {
             log.warn("Sync all: collection {} has no folders on disk, skipped", id);
             return false;
         }

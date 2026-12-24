@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import com.webvideoplayer.player.dto.CatalogSyncProgress;
 import com.webvideoplayer.player.dto.CreateCollectionRequest;
+import com.webvideoplayer.player.dto.FolderDTO;
 import com.webvideoplayer.player.dto.PreviewStatusDTO;
 import com.webvideoplayer.player.dto.VideoMetadata;
 import com.webvideoplayer.player.entities.Collection;
@@ -48,7 +49,8 @@ public class CollectionController {
         Collection collection = collectionService.addCollection(
                 request.getTitle(),
                 request.getFolder(),
-                request.getTagline()
+                request.getTagline(),
+                request.getType()
         );
 
         return ResponseEntity
@@ -64,7 +66,14 @@ public class CollectionController {
             @PathVariable String id
     ) {
 
+        Collection deleted = collectionService.getCollectionById(id);
+        if (!deleted.kind().hasFolderPerMovie()) {
+            // A running preview job would write into the folder being cleared.
+            collectionService.cancelPreviews(id);
+        }
+
         collectionService.deleteCollection(id);
+        collectionService.removeGeneratedFiles(deleted);
 
         return ResponseEntity.noContent().build();
     }
@@ -89,7 +98,9 @@ public class CollectionController {
                             "lastWatched", "watched"}))
             @RequestParam(defaultValue = "title") String sortBy,
             @Parameter(description = "Sort direction", schema = @Schema(allowableValues = {"asc", "desc"}))
-            @RequestParam(defaultValue = "asc") String direction
+            @RequestParam(defaultValue = "asc") String direction,
+            @Parameter(description = "Videos collections: only those directly in this sub-folder")
+            @RequestParam(required = false) String folder
     ) {
 
         Page<VideoMetadata> videos = collectionService.getVideos(
@@ -97,10 +108,16 @@ public class CollectionController {
                 page,
                 size,
                 sortBy,
-                direction
+                direction,
+                folder
         );
 
         return ResponseEntity.ok(videos);
+    }
+
+    @GetMapping("/{id}/folders")
+    public ResponseEntity<List<FolderDTO>> getFolders(@PathVariable String id) {
+        return ResponseEntity.ok(collectionService.getFolders(id));
     }
 
     /*
@@ -126,13 +143,29 @@ public class CollectionController {
         File file = resource.getFile();
         String contentType = Files.probeContentType(file.toPath());
 
+        // A video's picture can be changed, so the browser asks again each time.
+        boolean changeable = file.getParentFile().getName().equals(".cinebox-thumbs");
+
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(
                         contentType != null
                                 ? contentType
                                 : MediaType.APPLICATION_OCTET_STREAM_VALUE
                 ))
+                .cacheControl(changeable ? CacheControl.noCache().cachePrivate() : CacheControl.empty())
                 .body(resource);
+    }
+
+    public record ThumbnailChoice(Double seconds) {
+    }
+
+    @PutMapping("/thumbnail")
+    public ResponseEntity<Void> chooseThumbnail(
+            @RequestParam("mediaItemId") String mediaItemId,
+            @RequestBody ThumbnailChoice choice
+    ) throws IOException {
+        collectionService.chooseThumbnail(mediaItemId, choice.seconds());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/preview")
@@ -358,6 +391,7 @@ public class CollectionController {
     /** Where a collection is on disk is the administrator's business. */
     private Collection forViewer(Collection collection) {
         return currentUser.isAdmin() ? collection
-                : new Collection(collection.getId(), collection.getTitle(), null, collection.getTagline());
+                : new Collection(collection.getId(), collection.getTitle(), null,
+                        collection.getTagline(), collection.getType());
     }
 }

@@ -267,6 +267,11 @@ public class GalleryService {
                 throw invalidPath();
             }
 
+            // Videos share their folders, so a "gallery" folder there belongs to no one video.
+            if (!item.getCollection().kind().hasFolderPerMovie()) {
+                return new GalleryContext(realCollectionPath, movieFolder, null);
+            }
+
             Path galleryPath = movieFolder
                     .resolve(GALLERY_FOLDER_NAME)
                     .normalize();

@@ -64,6 +64,7 @@ class MovieImportServiceTest {
         collection.setFolder(libraryRoot.toString());
 
         when(settings.getApiKey()).thenReturn(Optional.of("k".repeat(32)));
+        when(collections.getMovieCollections()).thenReturn(List.of(collection));
         when(collections.getAllCollections()).thenReturn(List.of(collection));
         when(async.getSyncStatus("c1"))
                 .thenReturn(CollectionSyncStatus.COMPLETED);
@@ -169,6 +170,22 @@ class MovieImportServiceTest {
         assertNull(reply.importPlan());
         assertTrue(reply.reply().contains("already inside"));
         assertTrue(Files.exists(inside));
+    }
+
+    @Test
+    void neverTakesAFileOutOfAVideosCollection() throws IOException {
+        Path videos = Files.createDirectories(downloads.resolve("home-videos"));
+        Path clip = movieFile(videos, "clip.mp4");
+        // Not a film collection, so only the list of every collection has it.
+        when(collections.getAllCollections()).thenReturn(List.of(collection,
+                new Collection("v", "Home videos", videos.toString(), "x", "VIDEOS")));
+
+        ChatResponse reply = service.prepare(
+                clip.toString(), List.of(collection), null, null, null
+        );
+
+        assertNull(reply.importPlan());
+        assertTrue(Files.exists(clip));
     }
 
     @Test

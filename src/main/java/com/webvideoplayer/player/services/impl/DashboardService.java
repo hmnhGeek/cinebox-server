@@ -7,6 +7,7 @@ import com.webvideoplayer.player.dto.DashboardDTO.CollectionSummary;
 import com.webvideoplayer.player.dto.DashboardDTO.MovieSummary;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.entities.MediaItem;
+import com.webvideoplayer.player.enums.CollectionType;
 import com.webvideoplayer.player.repositories.DashboardRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -38,7 +39,12 @@ public class DashboardService {
             return DashboardDTO.empty();
         }
 
-        List<String> ids = collections.stream().map(Collection::getId).toList();
+        // Every collection is listed, for syncing; the numbers count films only.
+        List<String> films = collections.stream()
+                .filter(collection -> collection.kind().hasFilmFeatures())
+                .map(Collection::getId)
+                .toList();
+        List<String> ids = films.isEmpty() ? List.of("") : films;
 
         Instant lastScannedAt = dashboardRepository
                 .findLastScanned(ids, PageRequest.of(0, 1))
@@ -65,8 +71,27 @@ public class DashboardService {
                 collections.stream().map(this::toSummary).toList(),
                 recentlyAdded,
                 withoutMetadata.getTotalElements(),
-                withoutMetadata.stream().map(DashboardService::toSummary).toList()
+                withoutMetadata.stream().map(DashboardService::toSummary).toList(),
+                videoSummary(collections)
         );
+    }
+
+    private DashboardDTO.VideoSummary videoSummary(List<Collection> collections) {
+        List<String> ids = collections.stream()
+                .filter(collection -> collection.kind() == CollectionType.VIDEOS)
+                .map(Collection::getId)
+                .toList();
+
+        if (ids.isEmpty()) {
+            return DashboardDTO.VideoSummary.none();
+        }
+
+        return new DashboardDTO.VideoSummary(
+                ids.size(),
+                dashboardRepository.countMovies(ids),
+                dashboardRepository.sumRuntimeSeconds(ids),
+                dashboardRepository.sumFileSizeBytes(ids),
+                dashboardRepository.countWatched(ids, currentUser.id()));
     }
 
     private CollectionSummary toSummary(Collection collection) {

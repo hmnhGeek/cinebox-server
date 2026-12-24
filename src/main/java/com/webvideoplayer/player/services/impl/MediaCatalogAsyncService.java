@@ -19,6 +19,7 @@ public class MediaCatalogAsyncService {
 
     private final MediaCatalogSyncService mediaCatalogSyncService;
     private final PreviewGenerationService previewGenerationService;
+    private final com.webvideoplayer.player.repositories.CollectionRepository collectionRepository;
 
     private final Map<String, CatalogSyncProgress> progressByCollection =
             new ConcurrentHashMap<>();
@@ -80,7 +81,12 @@ public class MediaCatalogAsyncService {
 
             log.info("Catalog sync completed for collection {}", collectionId);
 
-            previewGenerationService.startAfterSync(collectionId);
+            // Automatic previews are for movies; videos get them only on request.
+            if (collectionRepository.findById(collectionId)
+                    .map(collection -> collection.kind().hasFolderPerMovie())
+                    .orElse(false)) {
+                previewGenerationService.startAfterSync(collectionId);
+            }
 
         } catch (IOException | RuntimeException e) {
             CatalogSyncProgress current =

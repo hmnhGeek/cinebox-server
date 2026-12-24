@@ -61,7 +61,7 @@ class AssistantPhotoRoutingTest {
         movies.setTitle("Movies");
         movies.setFolder("D:\\Movies");
         when(llm.isConfigured()).thenReturn(true);
-        when(collections.getAllCollections()).thenReturn(List.of(movies));
+        when(collections.getMovieCollections()).thenReturn(List.of(movies));
         when(llm.complete(any(), anyBoolean())).thenReturn("""
                 {"action":"photos","photo":{"terms":["goa"],"slideshow":true,"surprise":"yes",
                  "music":"golden-hour","seconds":8,"reply":"Back to the coast."}}
@@ -80,7 +80,7 @@ class AssistantPhotoRoutingTest {
     @Test
     void aMovieRequestNeverReachesThePhotoAssistant() {
         when(llm.isConfigured()).thenReturn(true);
-        when(collections.getAllCollections()).thenReturn(List.of());
+        when(collections.getMovieCollections()).thenReturn(List.of());
         when(llm.complete(any(), anyBoolean()))
                 .thenReturn("{\"action\":\"search\",\"searchTerms\":[\"comedy\"],\"photo\":{\"terms\":[\"x\"]}}");
 
@@ -94,7 +94,7 @@ class AssistantPhotoRoutingTest {
         movies.setId("c1");
         movies.setTitle("Movies");
         when(llm.isConfigured()).thenReturn(true);
-        when(collections.getAllCollections()).thenReturn(List.of(movies));
+        when(collections.getMovieCollections()).thenReturn(List.of(movies));
         when(llm.complete(any(), anyBoolean())).thenReturn(plan);
         when(media.searchVideos(any(), any(), any())).thenReturn(org.springframework.data.domain.Page.empty());
         return service.chat(new ChatRequest(message, List.of(), null));

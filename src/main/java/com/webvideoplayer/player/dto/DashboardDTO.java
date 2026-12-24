@@ -18,8 +18,22 @@ public record DashboardDTO(
         List<CollectionSummary> collections,
         List<MovieSummary> recentlyAdded,
         long missingMetadata,
-        List<MovieSummary> missingMetadataMovies
+        List<MovieSummary> missingMetadataMovies,
+        VideoSummary videos
 ) {
+
+    /** Videos collections, counted apart from films. */
+    public record VideoSummary(
+            int collections,
+            long videos,
+            long totalRuntimeSeconds,
+            long totalSizeBytes,
+            long watched
+    ) {
+        public static VideoSummary none() {
+            return new VideoSummary(0, 0, 0, 0, 0);
+        }
+    }
 
     public record CollectionSummary(
             String id,
@@ -38,7 +52,7 @@ public record DashboardDTO(
 
     public static DashboardDTO empty() {
         return new DashboardDTO(
-                0, 0, 0, 0, null, List.of(), List.of(), 0, List.of()
+                0, 0, 0, 0, null, List.of(), List.of(), 0, List.of(), VideoSummary.none()
         );
     }
 }

@@ -30,7 +30,9 @@ import com.webvideoplayer.player.repositories.PersonRepository;
 import com.webvideoplayer.player.repositories.StudioRepository;
 import com.webvideoplayer.player.repositories.TagRepository;
 import com.webvideoplayer.player.utils.VideoDurationUtils;
+import com.webvideoplayer.player.utils.VideoFolders;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import com.webvideoplayer.player.db.WriteTurns;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -52,6 +54,7 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MediaCatalogSyncService {
@@ -79,6 +82,7 @@ public class MediaCatalogSyncService {
     private final TagRepository tagRepository;
 
     private final VideoScannerService videoScannerService;
+    private final VideoThumbnailService videoThumbnails;
     private final PlatformTransactionManager transactions;
     private final WriteTurns turns;
 
@@ -112,6 +116,22 @@ public class MediaCatalogSyncService {
                     "Collection folder is unavailable: " + collectionPath
             );
         }
+
+        switch (collection.kind()) {
+            case MOVIES -> synchronizeMovies(collection, collectionPath, progressCallback);
+            case VIDEOS -> synchronizeVideos(collection, collectionPath, progressCallback);
+            // A kind this version does not know is left exactly as it is.
+            case UNKNOWN -> log.warn("Collection {} is of an unknown kind, not scanned", collectionId);
+        }
+    }
+
+    private void synchronizeMovies(
+            Collection collection,
+            Path collectionPath,
+            BiConsumer<Integer, Integer> progressCallback
+    ) throws IOException {
+
+        String collectionId = collection.getId();
 
         List<MediaItem> existingItems =
                 mediaItemRepository.findByCollection_IdOrderByTitleAsc(
@@ -326,6 +346,201 @@ public class MediaCatalogSyncService {
                     mediaItemRepository.findById(id)
                             .ifPresent(this::deleteIndexedItem)));
         }
+    }
+
+    /**
+     * A videos collection lists every video file in the folder and its sub-folders. No NFO is
+     * read, and a title once saved is never replaced by a scan.
+     */
+    private void synchronizeVideos(
+            Collection collection,
+            Path root,
+            BiConsumer<Integer, Integer> progressCallback
+    ) throws IOException {
+
+        String collectionId = collection.getId();
+        VideoFolders.Scan scan = VideoFolders.scan(root);
+
+        Map<String, MediaItem> known = new HashMap<>();
+        for (MediaItem item : mediaItemRepository.findByCollection_IdOrderByTitleAsc(collectionId)) {
+            known.put(normalizeRelativePath(item.getRelativePath()), item);
+        }
+
+        Map<String, Path> found = new LinkedHashMap<>();
+        for (Path video : scan.videos()) {
+            found.put(normalizeRelativePath(root.relativize(video).toString()), video);
+        }
+
+        relocateMovedVideos(collectionId, root, known, found);
+
+        boolean complete = scan.complete();
+        int processed = 0;
+        progressCallback.accept(0, found.size());
+
+        for (Map.Entry<String, Path> entry : found.entrySet()) {
+            Path video = entry.getValue();
+
+            try {
+                saveVideo(collection, entry.getKey(), video, known.get(entry.getKey()));
+            } catch (IOException e) {
+                if (Thread.currentThread().isInterrupted()) {
+                    throw e;
+                }
+                complete = false;
+                log.warn("Could not scan {}: {}", video, e.getMessage());
+            }
+
+            progressCallback.accept(++processed, found.size());
+        }
+
+        // An incomplete or empty-looking folder is no proof that anything was deleted.
+        if (!complete || found.isEmpty()) {
+            return;
+        }
+
+        List<String> gone = known.entrySet().stream()
+                .filter(entry -> !found.containsKey(entry.getKey()))
+                .filter(entry -> Files.notExists(root.resolve(entry.getKey())))
+                .map(entry -> entry.getValue().getId())
+                .toList();
+
+        if (!gone.isEmpty()) {
+            write(collectionId, () -> gone.forEach(id ->
+                    mediaItemRepository.findById(id).ifPresent(this::deleteIndexedItem)));
+        }
+    }
+
+    /**
+     * A file that was renamed or moved keeps its record, so its title, progress and favourite
+     * stay. It is recognised by size and date, and only when exactly one of each matches.
+     */
+    private void relocateMovedVideos(
+            String collectionId,
+            Path root,
+            Map<String, MediaItem> known,
+            Map<String, Path> found
+    ) throws IOException {
+
+        Map<String, List<String>> missing = new HashMap<>();
+        for (Map.Entry<String, MediaItem> entry : known.entrySet()) {
+            MediaItem item = entry.getValue();
+            if (!found.containsKey(entry.getKey())
+                    && Files.notExists(root.resolve(entry.getKey()))
+                    && item.getFileSizeBytes() != null
+                    && item.getLastModifiedAt() != null) {
+                missing.computeIfAbsent(
+                        stamp(item.getFileSizeBytes(), item.getLastModifiedAt()),
+                        key -> new ArrayList<>()).add(entry.getKey());
+            }
+        }
+
+        if (missing.isEmpty()) {
+            return;
+        }
+
+        Map<String, List<String>> added = new HashMap<>();
+        for (Map.Entry<String, Path> entry : found.entrySet()) {
+            if (!known.containsKey(entry.getKey())) {
+                Path video = entry.getValue();
+                added.computeIfAbsent(
+                        stamp(Files.size(video), Files.getLastModifiedTime(video).toInstant()),
+                        key -> new ArrayList<>()).add(entry.getKey());
+            }
+        }
+
+        for (Map.Entry<String, List<String>> entry : missing.entrySet()) {
+            List<String> to = added.getOrDefault(entry.getKey(), List.of());
+            if (entry.getValue().size() != 1 || to.size() != 1) {
+                continue;
+            }
+
+            String oldPath = entry.getValue().getFirst();
+            String newPath = to.getFirst();
+            String id = known.get(oldPath).getId();
+
+            write(collectionId, () -> mediaItemRepository.findById(id).ifPresent(item -> {
+                // A title that still comes from the old file name follows the new one.
+                if (item.getTitle().equals(VideoFolders.titleFor(fileName(oldPath)))) {
+                    item.setTitle(VideoFolders.titleFor(fileName(newPath)));
+                }
+                item.setRelativePath(newPath);
+                mediaItemRepository.save(item);
+            }));
+
+            videoThumbnails.follow(root.resolve(oldPath), root.resolve(newPath));
+
+            mediaItemRepository.findById(id).ifPresent(item -> {
+                known.remove(oldPath);
+                known.put(newPath, item);
+            });
+        }
+    }
+
+    private void saveVideo(
+            Collection collection,
+            String relativePath,
+            Path video,
+            MediaItem known
+    ) throws IOException {
+
+        Instant modifiedAt = Files.getLastModifiedTime(video).toInstant();
+        long fileSize = Files.size(video);
+
+        boolean changed = known == null
+                || known.getLastModifiedAt() == null
+                || known.getFileSizeBytes() == null
+                || known.getFileSizeBytes() != fileSize
+                || !stamp(fileSize, known.getLastModifiedAt()).equals(stamp(fileSize, modifiedAt));
+
+        if (!changed && known.getDurationSeconds() != null) {
+            return;
+        }
+
+        Long seconds = null;
+        try {
+            double duration = VideoDurationUtils.getDuration(video);
+            if (Double.isFinite(duration) && duration > 0) {
+                seconds = Math.round(duration);
+            }
+        } catch (IOException e) {
+            // Listed without a length, and read again at the next scan.
+            log.warn("Could not read the length of {}: {}", video, e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Video duration detection was interrupted: " + video, e);
+        }
+
+        Long length = seconds;
+
+        write(collection.getId(), () -> {
+            MediaItem item;
+            if (known == null) {
+                item = new MediaItem();
+                item.setCollection(collection);
+                item.setRelativePath(relativePath);
+                item.setTitle(VideoFolders.titleFor(fileName(relativePath)));
+            } else {
+                item = mediaItemRepository.findById(known.getId()).orElse(null);
+                if (item == null) {
+                    return;
+                }
+            }
+            item.setFileSizeBytes(fileSize);
+            item.setLastModifiedAt(modifiedAt);
+            item.setLastScannedAt(Instant.now());
+            if (length != null) {
+                item.setDurationSeconds(length);
+            }
+            mediaItemRepository.save(item);
+        });
+    }
+
+    private static String stamp(long size, Instant modifiedAt) {
+        return size + "@" + modifiedAt.toEpochMilli();
+    }
+
+    private static String fileName(String relativePath) {
+        return relativePath.substring(relativePath.lastIndexOf('/') + 1);
     }
 
     /**

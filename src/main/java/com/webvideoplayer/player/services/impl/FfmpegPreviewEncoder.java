@@ -32,6 +32,12 @@ public class FfmpegPreviewEncoder implements PreviewEncoder {
 
         double duration = VideoDurationUtils.getDuration(target.videoFile());
 
+        if (target.ownPreview() != null) {
+            VideoPreviewUtils.generateBeside(target.videoFile(), duration, threads,
+                    timeoutSeconds, cancellation, progress);
+            return;
+        }
+
         VideoPreviewUtils.generate(
                 target.videoFile(),
                 target.movieFolder(),
