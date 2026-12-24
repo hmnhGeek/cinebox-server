@@ -43,7 +43,10 @@ public class DiscoveryService {
             Pageable pageable
     ) {
         Page<Person> people = actorDirectory.find(
-                query, getAvailableCollectionIds(), hasProfileImage, pageable);
+                // People tagged only in personal videos are not listed among film actors.
+                query,
+                collectionService.getMovieCollections().stream().map(c -> c.getId()).toList(),
+                hasProfileImage, pageable);
 
         return people.map(person -> new ActorBrowseDTO(
                 person.getId(),

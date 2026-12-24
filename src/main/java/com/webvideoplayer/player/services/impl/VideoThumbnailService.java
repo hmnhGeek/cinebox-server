@@ -1,6 +1,7 @@
 package com.webvideoplayer.player.services.impl;
 
 import com.webvideoplayer.player.utils.FfmpegExecutables;
+import com.webvideoplayer.player.utils.PreviewFiles;
 import com.webvideoplayer.player.utils.VideoDurationUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -61,6 +62,12 @@ public class VideoThumbnailService {
             return Optional.empty();
         }
 
+        // A frame the administrator picked wins over the automatic one.
+        Path picked = picked(video);
+        if (Files.isRegularFile(picked, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.of(picked);
+        }
+
         Path saved = cache.resolve(fileName + ".jpg");
         long modified = Files.getLastModifiedTime(video).toMillis();
 
@@ -75,7 +82,7 @@ public class VideoThumbnailService {
             turns.acquire();
             try {
                 if (!isCurrent(saved, modified)) {
-                    create(video, saved);
+                    create(video, saved, null);
                 }
                 return Optional.of(saved);
             } finally {
@@ -96,14 +103,80 @@ public class VideoThumbnailService {
                 && Files.getLastModifiedTime(saved).toMillis() >= videoModified;
     }
 
-    private void create(Path video, Path saved) throws IOException, InterruptedException {
+    /**
+     * Saves the frame at {@code seconds} as this video's thumbnail, or with null forgets the
+     * chosen one. False when it could not be done.
+     */
+    public boolean choose(Path collectionFolder, Path video, Double seconds) throws IOException {
+        if (!Files.isRegularFile(video)
+                || !video.toRealPath().startsWith(collectionFolder.toRealPath())
+                || Files.isSymbolicLink(picked(video).getParent())) {
+            return false;
+        }
+
+        if (seconds == null) {
+            // Only the picture CineBox saved.
+            Files.deleteIfExists(picked(video));
+            return true;
+        }
+
+        try {
+            turns.acquire();
+            try {
+                create(video, picked(video), seconds);
+                return true;
+            } finally {
+                turns.release();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (IOException e) {
+            log.warn("No thumbnail for {}: {}", video, e.getMessage());
+            return false;
+        }
+    }
+
+    /** Keeps the saved pictures and preview with a video that was renamed or moved. */
+    public void follow(Path from, Path to) {
+        move(saved(from), saved(to));
+        move(picked(from), picked(to));
+        move(PreviewFiles.videoPreviewPath(from), PreviewFiles.videoPreviewPath(to));
+    }
+
+    private static void move(Path from, Path to) {
+        try {
+            if (Files.isRegularFile(from, LinkOption.NOFOLLOW_LINKS) && Files.notExists(to)
+                    && !Files.isSymbolicLink(from.getParent())) {
+                Files.createDirectories(to.getParent());
+                Files.move(from, to);
+            }
+        } catch (IOException e) {
+            log.warn("Could not move {}: {}", from, e.getMessage());
+        }
+    }
+
+    private static Path saved(Path video) {
+        return video.resolveSibling(THUMB_FOLDER).resolve(video.getFileName() + ".jpg");
+    }
+
+    private static Path picked(Path video) {
+        return video.resolveSibling(THUMB_FOLDER).resolve(video.getFileName() + ".picked.jpg");
+    }
+
+    private void create(Path video, Path saved, Double chosenSecond)
+            throws IOException, InterruptedException {
         Files.createDirectories(saved.getParent());
 
         double at = 0;
-        try {
-            at = VideoDurationUtils.getDuration(video) * 0.2;
-        } catch (IOException unknownLength) {
-            // The first frame will do.
+        if (chosenSecond != null) {
+            at = chosenSecond;
+        } else {
+            try {
+                at = VideoDurationUtils.getDuration(video) * 0.2;
+            } catch (IOException unknownLength) {
+                // The first frame will do.
+            }
         }
 
         // Written under another name first, so a half-made picture is never served.

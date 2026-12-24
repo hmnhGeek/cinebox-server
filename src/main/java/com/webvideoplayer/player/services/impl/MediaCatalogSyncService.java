@@ -82,6 +82,7 @@ public class MediaCatalogSyncService {
     private final TagRepository tagRepository;
 
     private final VideoScannerService videoScannerService;
+    private final VideoThumbnailService videoThumbnails;
     private final PlatformTransactionManager transactions;
     private final WriteTurns turns;
 
@@ -465,6 +466,8 @@ public class MediaCatalogSyncService {
                 item.setRelativePath(newPath);
                 mediaItemRepository.save(item);
             }));
+
+            videoThumbnails.follow(root.resolve(oldPath), root.resolve(newPath));
 
             mediaItemRepository.findById(id).ifPresent(item -> {
                 known.remove(oldPath);

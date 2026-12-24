@@ -136,13 +136,29 @@ public class CollectionController {
         File file = resource.getFile();
         String contentType = Files.probeContentType(file.toPath());
 
+        // A video's picture can be changed, so the browser asks again each time.
+        boolean changeable = file.getParentFile().getName().equals(".cinebox-thumbs");
+
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(
                         contentType != null
                                 ? contentType
                                 : MediaType.APPLICATION_OCTET_STREAM_VALUE
                 ))
+                .cacheControl(changeable ? CacheControl.noCache().cachePrivate() : CacheControl.empty())
                 .body(resource);
+    }
+
+    public record ThumbnailChoice(Double seconds) {
+    }
+
+    @PutMapping("/thumbnail")
+    public ResponseEntity<Void> chooseThumbnail(
+            @RequestParam("mediaItemId") String mediaItemId,
+            @RequestBody ThumbnailChoice choice
+    ) throws IOException {
+        collectionService.chooseThumbnail(mediaItemId, choice.seconds());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/preview")

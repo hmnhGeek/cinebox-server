@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.dto.BulkDetails;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.enums.CollectionType;
@@ -53,6 +54,7 @@ class VideosCollectionTest {
     @Autowired MediaItemRepository items;
     @Autowired MediaCatalogSyncService sync;
     @Autowired CollectionService catalogue;
+    @Autowired MediaMetadataManagementService metadata;
 
     @Test
     void namesVideosFromTheirFiles() {
@@ -110,6 +112,28 @@ class VideosCollectionTest {
         sync(id);
         assertEquals(1, byTitle(id).size());
         assertTrue(Files.exists(root.resolve("notes.txt")));
+    }
+
+    @Test
+    void addsNamesToSeveralVideosAndKeepsWhatTheyHave() throws Exception {
+        Path root = Files.createDirectories(DIR.resolve("tagged"));
+        video(root, "one.mp4", "1");
+        video(root, "two.mp4", "22");
+        String id = collections.save(new Collection(
+                null, "Tagged", root.toString(), "x", CollectionType.VIDEOS.name())).getId();
+        sync(id);
+        var ids = byTitle(id).values().stream().map(MediaItem::getId).toList();
+
+        metadata.addToVideos(new BulkDetails(ids, java.util.List.of("Goa"),
+                java.util.List.of("Asha"), java.util.List.of()));
+        metadata.addToVideos(new BulkDetails(ids, java.util.List.of("goa", "Sea"),
+                java.util.List.of(), java.util.List.of("Home")));
+
+        var details = metadata.getMetadata(ids.getFirst());
+        assertEquals(java.util.List.of("Goa", "Sea"),
+                details.getTags().stream().map(t -> t.getName()).toList());
+        assertEquals("Asha", details.getActors().getFirst().getName());
+        assertEquals("Home", details.getStudios().getFirst().getName());
     }
 
     private void sync(String id) throws IOException {

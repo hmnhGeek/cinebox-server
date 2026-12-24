@@ -9,6 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.stream.Stream;
+import com.webvideoplayer.player.dto.BulkDetails;
+import com.webvideoplayer.player.dto.NameSuggestions;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -65,7 +68,9 @@ public class MediaMetadataManagementService {
 
         applyMetadata(item, source);
 
-        markNfoPending(item);
+        if (item.getCollection().kind().hasFolderPerMovie()) {
+            markNfoPending(item);
+        }
 
         return collectionService.mapToVideoMetadata(
                 item,
@@ -73,6 +78,73 @@ public class MediaMetadataManagementService {
                         .toAbsolutePath()
                         .normalize()
         );
+    }
+
+    private static final int MOST_AT_ONCE = 500;
+
+    /* Adds tags, people and studios to several videos, keeping what each already has. */
+    @Transactional
+    public int addToVideos(BulkDetails request) {
+
+        if (request == null || request.ids() == null || request.ids().isEmpty()
+                || request.ids().size() > MOST_AT_ONCE) {
+            throw new IllegalArgumentException(
+                    "Choose between 1 and " + MOST_AT_ONCE + " videos.");
+        }
+
+        List<String> tags = names(request.tags());
+        List<String> people = names(request.people());
+        List<String> studios = names(request.studios());
+
+        if (tags.isEmpty() && people.isEmpty() && studios.isEmpty()) {
+            throw new IllegalArgumentException("Enter a tag, a person or a studio to add.");
+        }
+
+        for (String id : request.ids()) {
+            MediaItem item = getMediaItem(id);
+
+            if (item.getCollection().kind().hasFolderPerMovie()) {
+                throw new IllegalArgumentException("Only videos can be edited together.");
+            }
+
+            VideoMetadata details = getMetadata(id);
+
+            details.setTags(Stream.concat(
+                    details.getTags().stream(),
+                    tags.stream().map(name -> TagDTO.builder().name(name).build())).toList());
+            details.setActors(Stream.concat(
+                    details.getActors().stream(),
+                    people.stream().map(name -> ActorDTO.builder().name(name).build())).toList());
+            details.setStudio(null);
+            details.setStudios(Stream.concat(
+                    details.getStudios().stream(),
+                    studios.stream().map(name -> StudioDTO.builder().name(name).build())).toList());
+
+            applyMetadata(item, details);
+        }
+
+        return request.ids().size();
+    }
+
+    /* Names already in use, offered while typing. */
+    @Transactional(readOnly = true)
+    public NameSuggestions suggestions() {
+        return new NameSuggestions(
+                names(tagRepository.findAll().stream().map(Tag::getName).toList()),
+                names(personRepository.findAll().stream().map(Person::getName).toList()),
+                names(studioRepository.findAll().stream().map(Studio::getName).toList()));
+    }
+
+    private List<String> names(List<String> values) {
+        if (values == null) {
+            return List.of();
+        }
+        return values.stream()
+                .filter(this::hasText)
+                .map(String::trim)
+                .distinct()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .toList();
     }
 
     @Transactional

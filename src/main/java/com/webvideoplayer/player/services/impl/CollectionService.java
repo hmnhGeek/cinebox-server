@@ -6,6 +6,7 @@ import com.webvideoplayer.player.repositories.WatchProgressRepository;
 import com.webvideoplayer.player.dto.*;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.enums.CollectionType;
+import com.webvideoplayer.player.utils.PreviewFiles;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.entities.MediaItemPerson;
 import com.webvideoplayer.player.entities.MediaItemTag;
@@ -680,6 +681,35 @@ public class CollectionService {
                 .build();
     }
 
+    /* Saves the frame at this moment as a video's thumbnail; null goes back to automatic. */
+    public void chooseThumbnail(String mediaItemId, Double seconds) throws IOException {
+
+        MediaItem item = mediaItemRepository.findWithCollection(mediaItemId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Media item not found"));
+
+        if (item.getCollection().kind().hasFolderPerMovie()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Only videos have a chosen thumbnail.");
+        }
+
+        if (seconds != null && (!Double.isFinite(seconds) || seconds < 0)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid time.");
+        }
+
+        Path root = Paths.get(item.getCollection().getFolder()).toAbsolutePath().normalize();
+        Path video = root.resolve(item.getRelativePath()).normalize();
+
+        if (!video.startsWith(root)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid media item path");
+        }
+
+        if (!videoThumbnails.choose(root, video, seconds)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "That frame could not be saved. Check that the folder can be written to.");
+        }
+    }
+
     static String folderLabel(String relativePath) {
         String path = relativePath.replace('\\', '/');
         int end = path.lastIndexOf('/');
@@ -897,7 +927,12 @@ public class CollectionService {
 
         // Files in a videos folder share it, so fixed names there belong to no one video.
         if (!item.getCollection().kind().hasFolderPerMovie()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Preview not found");
+            Path own = PreviewFiles.videoPreviewPath(videoPath);
+            if (!PreviewFiles.isUsableFile(own)
+                    || Files.isSymbolicLink(own.getParent())) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Preview not found");
+            }
+            return new FileSystemResource(own);
         }
 
         Path videoFolder = videoPath.getParent();

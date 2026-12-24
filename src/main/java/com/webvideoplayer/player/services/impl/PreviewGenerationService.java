@@ -280,7 +280,12 @@ public class PreviewGenerationService {
 
         List<PreviewStatusDTO> all = new ArrayList<>();
 
-        for (String id : targets.collectionIds()) {
+        // Previews of videos collections are made only on request, so one is listed only
+        // once a job has been started for it.
+        Set<String> listed = new java.util.LinkedHashSet<>(targets.collectionIds());
+        listed.addAll(jobs.keySet());
+
+        for (String id : listed) {
             try {
                 all.add(status(id));
             } catch (RuntimeException e) {

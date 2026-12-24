@@ -1,5 +1,7 @@
 package com.webvideoplayer.player.controllers;
 
+import com.webvideoplayer.player.dto.BulkDetails;
+import com.webvideoplayer.player.dto.NameSuggestions;
 import com.webvideoplayer.player.dto.MetadataOperationResponseDTO;
 import com.webvideoplayer.player.dto.NfoSyncStatusDTO;
 import com.webvideoplayer.player.dto.VideoMetadata;
@@ -19,6 +21,21 @@ public class MediaMetadataController {
 
     private final MediaMetadataManagementService metadataService;
     private final NfoSyncService nfoSyncService;
+
+    /* Videos collections: the same tags, people or studios for several videos. */
+    @PostMapping("/bulk-details")
+    public java.util.Map<String, Integer> addToVideos(@RequestBody BulkDetails request) {
+        try {
+            return java.util.Map.of("updated", metadataService.addToVideos(request));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage(), e);
+        }
+    }
+
+    @GetMapping("/name-suggestions")
+    public NameSuggestions suggestions() {
+        return metadataService.suggestions();
+    }
 
     /*
      * Returns editable metadata from SQLite.

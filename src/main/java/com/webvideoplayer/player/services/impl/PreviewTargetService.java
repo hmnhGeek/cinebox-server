@@ -35,9 +35,17 @@ public class PreviewTargetService {
             String mediaItemId,
             String title,
             Path videoFile,
-            Path movieFolder
+            Path movieFolder,
+            /* Set only for videos collections; movies use preview.mp4 in their folder. */
+            Path ownPreview
     ) {
+        public Target(String mediaItemId, String title, Path videoFile, Path movieFolder) {
+            this(mediaItemId, title, videoFile, movieFolder, null);
+        }
     }
+
+    /** Videos shorter than this need no preview: the clip is as quick to watch. */
+    private static final long SHORTEST_PREVIEWED_SECONDS = 30;
 
     public record Resolution(
             List<Target> toCreate,
@@ -50,11 +58,12 @@ public class PreviewTargetService {
     private record ItemRef(
             String id,
             String title,
-            String relativePath
+            String relativePath,
+            Long durationSeconds
     ) {
     }
 
-    private record Catalogue(String collectionFolder, List<ItemRef> items) {
+    private record Catalogue(String collectionFolder, boolean folderPerMovie, List<ItemRef> items) {
     }
 
     private final CollectionRepository collectionRepository;
@@ -130,6 +139,15 @@ public class PreviewTargetService {
 
             Path folder = video.getParent();
 
+            if (!catalogue.folderPerMovie()) {
+                if (item.durationSeconds() != null
+                        && item.durationSeconds() >= SHORTEST_PREVIEWED_SECONDS) {
+                    byFolder.putIfAbsent(video, new Target(item.id(), item.title(), video,
+                            folder, PreviewFiles.videoPreviewPath(video)));
+                }
+                continue;
+            }
+
             if (folder == null || folder.equals(realRoot)) {
                 unavailable++;
                 continue;
@@ -145,7 +163,9 @@ public class PreviewTargetService {
         int withPreview = 0;
 
         for (Target target : byFolder.values()) {
-            if (PreviewFiles.hasUsablePreview(target.movieFolder())) {
+            if (target.ownPreview() != null
+                    ? PreviewFiles.isUsableFile(target.ownPreview())
+                    : PreviewFiles.hasUsablePreview(target.movieFolder())) {
                 withPreview++;
             } else {
                 toCreate.add(target);
@@ -170,18 +190,17 @@ public class PreviewTargetService {
 
         List<ItemRef> items = new ArrayList<>();
 
-        List<MediaItem> movies = collection.kind().hasFolderPerMovie()
-                ? mediaItemRepository.findByCollection_IdOrderByTitleAsc(collectionId)
-                : List.of();
-
-        for (MediaItem item : movies) {
+        for (MediaItem item : mediaItemRepository
+                .findByCollection_IdOrderByTitleAsc(collectionId)) {
             items.add(new ItemRef(
                     item.getId(),
                     item.getTitle(),
-                    item.getRelativePath()
+                    item.getRelativePath(),
+                    item.getDurationSeconds()
             ));
         }
 
-        return new Catalogue(collection.getFolder(), items);
+        return new Catalogue(
+                collection.getFolder(), collection.kind().hasFolderPerMovie(), items);
     }
 }
