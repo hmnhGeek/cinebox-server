@@ -41,7 +41,8 @@ public class StudioBannerService {
     private final StudioBannerFolder folders;
     private final StudioBannerPictureRepository pictureRepository;
 
-    public record Position(Integer x, Integer y) {
+    /** A null position means the default framing. */
+    public record Position(Integer x, Integer y, boolean excluded) {
     }
 
     /** With a folder, picks a picture at random, other than the one shown last. */
@@ -97,16 +98,35 @@ public class StudioBannerService {
         if (positionX == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid banner position");
         }
-        String hash = requirePicture(studio, pictureId).hash();
-        StudioBannerPicture saved = pictureRepository
-                .findByStudioIdAndContentHash(studio.getId(), hash)
-                .orElseGet(StudioBannerPicture::new);
-        saved.setStudioId(studio.getId());
-        saved.setContentHash(hash);
+        StudioBannerPicture saved = settingsFor(studio, requirePicture(studio, pictureId));
         saved.setPositionX(positionX);
         saved.setPositionY(positionY);
         pictureRepository.save(saved);
-        return new Position(positionX, positionY);
+        return new Position(positionX, positionY, Boolean.TRUE.equals(saved.getExcluded()));
+    }
+
+    /** Leaves a picture out of the banner, or puts it back. The file stays. */
+    @Transactional
+    public Position excludePicture(String studioId, String pictureId, boolean excluded) {
+        Studio studio = requireVisible(studioId);
+        StudioBannerFolder.Picture picture = requirePicture(studio, pictureId);
+        StudioBannerPicture saved = settingsFor(studio, picture);
+        saved.setExcluded(excluded);
+        pictureRepository.save(saved);
+        return positionOf(studio, picture);
+    }
+
+    private StudioBannerPicture settingsFor(Studio studio, StudioBannerFolder.Picture picture) {
+        return pictureRepository
+                .findByStudioIdAndContentHash(studio.getId(), picture.hash())
+                .orElseGet(() -> {
+                    StudioBannerPicture created = new StudioBannerPicture();
+                    created.setStudioId(studio.getId());
+                    created.setContentHash(picture.hash());
+                    created.setPositionX(50);
+                    created.setPositionY(45);
+                    return created;
+                });
     }
 
     /** A new picture starts at the given position, or at the default framing. */
@@ -200,8 +220,22 @@ public class StudioBannerService {
             files.sort((a, b) -> Boolean.compare(
                     pictureId(studio, a).equals(after), pictureId(studio, b).equals(after)));
         }
-        // A few tries, so one broken file does not leave the page without a banner.
-        for (Path file : files.subList(0, Math.min(files.size(), 5))) {
+        // A few broken files are passed over; left-out pictures do not count.
+        int broken = 0;
+        for (Path file : files) {
+            if (broken >= 5) {
+                break;
+            }
+            var hash = folders.hashOf(file);
+            if (hash.isEmpty()) {
+                broken++;
+                continue;
+            }
+            if (pictureRepository.findByStudioIdAndContentHash(studio.getId(), hash.get())
+                    .map(saved -> Boolean.TRUE.equals(saved.getExcluded()))
+                    .orElse(false)) {
+                continue;
+            }
             var picture = folders.read(file);
             if (picture.isPresent()) {
                 String id = pictureId(studio, file);
@@ -218,8 +252,9 @@ public class StudioBannerService {
     private Position positionOf(Studio studio, StudioBannerFolder.Picture picture) {
         return pictureRepository
                 .findByStudioIdAndContentHash(studio.getId(), picture.hash())
-                .map(saved -> new Position(saved.getPositionX(), saved.getPositionY()))
-                .orElse(new Position(null, null));
+                .map(saved -> new Position(saved.getPositionX(), saved.getPositionY(),
+                        Boolean.TRUE.equals(saved.getExcluded())))
+                .orElse(new Position(null, null, false));
     }
 
     /** An ID that says nothing about the file's name. */

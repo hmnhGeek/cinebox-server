@@ -19,6 +19,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
@@ -32,6 +33,26 @@ public class StudioBannerFolder {
     private static final int MAX_PICTURES = 500;
     private static final Pattern NAME =
             Pattern.compile("(?i)^[^.].*\\.(jpe?g|png|webp|gif)$");
+
+    /** Fingerprints already worked out, so left-out pictures are not read again. */
+    private final ConcurrentHashMap<String, String> hashes = new ConcurrentHashMap<>();
+
+    /** The fingerprint of a picture, or empty when it cannot be shown. */
+    Optional<String> hashOf(Path file) {
+        String key;
+        try {
+            key = file + "|" + Files.size(file) + "|" + Files.getLastModifiedTime(file).toMillis();
+        } catch (IOException ex) {
+            return Optional.empty();
+        }
+        String known = hashes.get(key);
+        if (known != null) {
+            return Optional.of(known);
+        }
+        Optional<String> hash = read(file).map(Picture::hash);
+        hash.ifPresent(value -> hashes.put(key, value));
+        return hash;
+    }
 
     /** A picture's bytes, what kind they are, and a fingerprint of them. */
     public record Picture(byte[] bytes, String contentType, String hash) {

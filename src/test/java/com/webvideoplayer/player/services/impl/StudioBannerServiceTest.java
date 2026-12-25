@@ -170,6 +170,27 @@ class StudioBannerServiceTest {
     }
 
     @Test
+    void leftOutPicturesAreNotShown() throws Exception {
+        filmsAvailable(true);
+        service.useFolder("s1", pictureFolder().toString());
+        List<String> ids = service.pictureIds("s1");
+
+        assertTrue(service.excludePicture("s1", ids.get(1), true).excluded());
+        for (int i = 0; i < 10; i++) {
+            assertEquals(ids.get(2), service.get("s1", ids.get(2)).pictureId());
+        }
+        // Moving it does not put it back.
+        assertTrue(service.repositionPicture("s1", ids.get(1), 1, 2).excluded());
+
+        service.excludePicture("s1", ids.get(2), true);
+        assertNull(service.get("s1", null).pictureId());
+
+        service.excludePicture("s1", ids.get(1), false);
+        assertEquals(ids.get(1), service.get("s1", null).pictureId());
+        assertEquals(2, service.get("s1", null).bannerPositionY());
+    }
+
+    @Test
     void folderThatIsAwayLeavesTheSinglePicture() throws Exception {
         filmsAvailable(true);
         service.upload("s1", png(), null, null);

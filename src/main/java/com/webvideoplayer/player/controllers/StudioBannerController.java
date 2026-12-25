@@ -63,6 +63,14 @@ public class StudioBannerController {
         return studioBannerService.picturePosition(studioId, pictureId);
     }
 
+    @PutMapping("/banner/pictures/{pictureId}/excluded")
+    public StudioBannerService.Position excludePicture(
+            @PathVariable String studioId,
+            @PathVariable String pictureId,
+            @RequestParam boolean excluded) {
+        return studioBannerService.excludePicture(studioId, pictureId, excluded);
+    }
+
     @PutMapping("/banner/pictures/{pictureId}/position")
     public StudioBannerService.Position repositionPicture(
             @PathVariable String studioId,

@@ -7,8 +7,9 @@ import lombok.Setter;
 import org.hibernate.annotations.UuidGenerator;
 
 /**
- * Where to keep one folder picture in view. It is found by the picture's
- * contents, so a renamed file keeps its position.
+ * How one folder picture is shown: where to keep it in view, and whether it
+ * takes part at all. It is found by the picture's contents, so a renamed file
+ * keeps its settings.
  */
 @Getter
 @Setter
@@ -39,4 +40,8 @@ public class StudioBannerPicture {
 
     @Column(name = "position_y", nullable = false)
     private int positionY;
+
+    /** True when this picture is left out of the banner. */
+    @Column(name = "excluded")
+    private Boolean excluded;
 }
