@@ -99,7 +99,7 @@ public class FolderController {
     }
 
     /** Refuses other devices, and web pages from elsewhere open in this computer's browser. */
-    private static void requireThisComputer(HttpServletRequest request) {
+    static void requireThisComputer(HttpServletRequest request) {
         boolean local;
         try {
             local = InetAddress.getByName(request.getRemoteAddr()).isLoopbackAddress()

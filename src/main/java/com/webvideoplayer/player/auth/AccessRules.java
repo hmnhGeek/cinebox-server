@@ -123,6 +123,7 @@ public final class AccessRules {
 
         member("GET /api/v1/search/suggestions");
         member("GET /api/v1/search/results");
+        member("GET /api/v1/search/studios");
         member("GET /api/v1/discovery/actors");
         member("GET /api/v1/discovery/tags/{tagId}/videos");
         member("GET /api/v1/discovery/genres/{genreId}/videos");
@@ -134,6 +135,21 @@ public final class AccessRules {
         member("GET /api/v1/studios/{studioId}");
         member("GET /api/v1/studios/{studioId}/banner");
         admin("PUT /api/v1/studios/{studioId}/banner");
+        admin("PUT /api/v1/studios/{studioId}/banner/position");
+        admin("PUT /api/v1/studios/{studioId}/banner/folder");
+        admin("GET /api/v1/studio-imports");
+        admin("DELETE /api/v1/studio-imports/{studioId}");
+        admin("DELETE /api/v1/studios/{studioId}/banner/folder");
+        admin("PUT /api/v1/studios/{studioId}/banner/folder/use");
+        admin("GET /api/v1/studios/{studioId}/banner/pictures");
+        admin("DELETE /api/v1/studios/{studioId}/banner/pictures");
+        member("GET /api/v1/studios/{studioId}/banner/pictures/{pictureId}");
+        admin("GET /api/v1/studios/{studioId}/banner/pictures/{pictureId}/position");
+        admin("PUT /api/v1/studios/{studioId}/banner/pictures/{pictureId}/position");
+        admin("PUT /api/v1/studios/{studioId}/banner/pictures/{pictureId}/excluded");
+        member("GET /api/v1/studios/{studioId}/thumbnail");
+        admin("PUT /api/v1/studios/{studioId}/thumbnail");
+        admin("DELETE /api/v1/studios/{studioId}/thumbnail");
         admin("DELETE /api/v1/studios/{studioId}/banner");
 
         // People

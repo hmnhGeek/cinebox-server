@@ -3,11 +3,14 @@ package com.webvideoplayer.player.services.impl;
 import com.webvideoplayer.player.dto.ActorBrowseDTO;
 import com.webvideoplayer.player.dto.SearchSuggestionItem;
 import com.webvideoplayer.player.dto.SearchSuggestionsResponse;
+import com.webvideoplayer.player.dto.StudioSuggestion;
 import com.webvideoplayer.player.dto.VideoMetadata;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.entities.Person;
+import com.webvideoplayer.player.entities.Studio;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
+import com.webvideoplayer.player.repositories.StudioRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -30,10 +33,14 @@ public class SearchService {
     private static final int DEFAULT_SUGGESTION_LIMIT = 8;
     private static final int MAX_SUGGESTION_LIMIT = 12;
     private static final int MAX_ACTOR_SUGGESTIONS = 4;
+    private static final int MAX_STUDIO_SUGGESTIONS = 4;
+    private static final int MAX_STUDIO_RESULTS = 48;
 
     private final ActorDirectory actorDirectory;
     private final MediaItemRepository mediaItemRepository;
     private final CollectionService collectionService;
+    private final StudioRepository studioRepository;
+    private final StudioBannerService studioBannerService;
 
     public SearchSuggestionsResponse getSuggestions(
             String query,
@@ -73,6 +80,9 @@ public class SearchService {
                 ))
                 .toList();
 
+        List<StudioSuggestion> studios = findStudios(
+                normalizedQuery, collectionIds, MAX_STUDIO_SUGGESTIONS);
+
         // Find matching videos using the existing search query.
         Page<MediaItem> videoPage = collectionIds.isEmpty()
                 ? Page.empty()
@@ -106,9 +116,41 @@ public class SearchService {
         return new SearchSuggestionsResponse(
                 normalizedQuery,
                 actors,
+                studios,
                 results,
                 hasMore
         );
+    }
+
+    /* The studios for the full results page. */
+    public List<StudioSuggestion> searchStudios(String query) {
+        String normalizedQuery = normalizeQuery(query);
+
+        if (normalizedQuery.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Search query cannot be empty"
+            );
+        }
+
+        return findStudios(
+                normalizedQuery, getAvailableCollectionIds(), MAX_STUDIO_RESULTS);
+    }
+
+    private List<StudioSuggestion> findStudios(
+            String query,
+            List<String> collectionIds,
+            int max
+    ) {
+        if (collectionIds.isEmpty()) {
+            return List.of();
+        }
+
+        return studioRepository.searchInCollections(
+                        query, collectionIds, PageRequest.of(0, max))
+                .stream()
+                .map(this::toStudioSuggestion)
+                .toList();
     }
 
     public Page<VideoMetadata> searchResults(
@@ -137,6 +179,13 @@ public class SearchService {
         );
 
         return collectionService.mapToVideoMetadata(videos);
+    }
+
+    private StudioSuggestion toStudioSuggestion(Studio studio) {
+        return new StudioSuggestion(
+                studio.getId(),
+                studio.getName(),
+                studioBannerService.thumbnailUrl(studio));
     }
 
     private SearchSuggestionItem toSuggestion(
