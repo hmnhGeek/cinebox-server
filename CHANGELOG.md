@@ -4,6 +4,12 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Changed
+- `POST /api/v1/collections/sync` now scans the collection and reads its file details on the server, returns the job, and does not start a second one while it runs.
+
+### Added
+- `GET /api/v1/collections/sync-jobs` reports what each collection's latest sync is doing.
+
 ### Added
 - Favourites can be listed for one kind of collection (`type` parameter), and each favourite collection now says its kind.
 

@@ -85,6 +85,7 @@ public final class AccessRules {
         admin("DELETE /api/v1/collections/{id}");
         admin("POST /api/v1/collections/sync");
         admin("GET /api/v1/collections/sync-status");
+        admin("GET /api/v1/collections/sync-jobs");
         admin("GET /api/v1/collections/previews");
         admin("POST /api/v1/collections/previews/generate");
         admin("POST /api/v1/collections/previews/start-all");
