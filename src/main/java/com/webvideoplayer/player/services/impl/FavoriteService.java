@@ -22,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -54,12 +55,21 @@ public class FavoriteService {
 
     @Transactional(readOnly = true)
     public Page<FavoriteDTO> list(Pageable pageable) {
-        return list(pageable, null);
+        return list(pageable, null, null);
     }
 
-    /** As {@link #list(Pageable)}, optionally for one collection only. */
+    /** As {@link #list(Pageable)}, optionally for one collection or one kind of collection. */
     @Transactional(readOnly = true)
-    public Page<FavoriteDTO> list(Pageable pageable, String collectionId) {
+    public Page<FavoriteDTO> list(Pageable pageable, String collectionId, String type) {
+
+        Set<String> ofType = type == null || type.isBlank()
+                ? null
+                : collectionService.getAllCollections()
+                        .stream()
+                        .filter(collection -> collection.kind().name().equalsIgnoreCase(type))
+                        .map(com.webvideoplayer.player.entities.Collection::getId)
+                        .collect(Collectors.toSet());
+
 
         List<String> availableCollectionIds =
                 collectionService.getAvailableCollectionIds()
@@ -67,6 +77,7 @@ public class FavoriteService {
                         .filter(id -> collectionId == null
                                 || collectionId.isBlank()
                                 || id.equals(collectionId))
+                        .filter(id -> ofType == null || ofType.contains(id))
                         .toList();
 
         if (availableCollectionIds.isEmpty()) {
@@ -115,7 +126,8 @@ public class FavoriteService {
                 .map(collection -> new FavoriteCollectionDTO(
                         collection.getId(),
                         collection.getTitle(),
-                        counts.getOrDefault(collection.getId(), 0L)
+                        counts.getOrDefault(collection.getId(), 0L),
+                        collection.kind().name()
                 ))
                 .filter(entry -> entry.count() > 0)
                 .sorted(Comparator.comparing(

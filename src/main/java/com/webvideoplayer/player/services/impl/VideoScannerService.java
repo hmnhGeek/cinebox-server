@@ -20,21 +20,10 @@ import java.nio.file.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 @Slf4j
 @Service
 public class VideoScannerService {
-
-    private static final List<String> VIDEO_EXTENSIONS = List.of(
-            ".mp4",
-            ".mkv",
-            ".avi",
-            ".mov",
-            ".webm",
-            ".m4v",
-            ".ts"
-    );
 
     public VideoMetadata getVideoMetadata(
             Path collectionFolder,
@@ -55,26 +44,7 @@ public class VideoScannerService {
             );
         }
 
-        try {
-            Optional<Path> videoFile = findVideoFile(resolvedVideoFolder);
-
-            if (videoFile.isEmpty()) {
-                throw new IllegalArgumentException(
-                        "No video file found in folder: " + resolvedVideoFolder
-                );
-            }
-
-            return createVideoMetadata(
-                    resolvedVideoFolder,
-                    videoFile.get()
-            );
-
-        } catch (IOException e) {
-            throw new RuntimeException(
-                    "Failed to scan video folder: " + resolvedVideoFolder,
-                    e
-            );
-        }
+        return createVideoMetadata(resolvedVideoFolder);
     }
 
     /**
@@ -106,46 +76,11 @@ public class VideoScannerService {
         return findNfoFile(resolvedVideoFolder) != null;
     }
 
-    private Optional<Path> findVideoFile(Path videoFolder)
-            throws IOException {
-
-        String folderName = videoFolder.getFileName().toString();
-
-        try (DirectoryStream<Path> stream =
-                     Files.newDirectoryStream(videoFolder)) {
-
-            for (Path file : stream) {
-
-                if (!Files.isRegularFile(file)) {
-                    continue;
-                }
-
-                String fileName = file.getFileName().toString();
-                String baseName = removeExtension(fileName);
-                String extension = getExtension(fileName).toLowerCase();
-
-                /*
-                 * Video filename should match the folder name.
-                 *
-                 * Example:
-                 * Inception/
-                 *     Inception.mkv
-                 */
-                if (baseName.equals(folderName)
-                        && VIDEO_EXTENSIONS.contains(extension)) {
-
-                    return Optional.of(file);
-                }
-            }
-        }
-
-        return Optional.empty();
-    }
-
-    private VideoMetadata createVideoMetadata(
-            Path videoFolder,
-            Path videoFile
-    ) {
+    /**
+     * Reads a movie folder's metadata. Which file is the video is decided by the
+     * catalog sync, so it is not looked for again here.
+     */
+    private VideoMetadata createVideoMetadata(Path videoFolder) {
 
         Path thumbnail = findFile(videoFolder, "thumbnail");
         Path nfo = findNfoFile(videoFolder);

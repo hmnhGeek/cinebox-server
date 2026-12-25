@@ -107,7 +107,7 @@ class FavoriteServiceTest {
                         any(), any(), any()))
                 .thenReturn(Page.empty());
 
-        service.list(PageRequest.of(0, 10), "b");
+        service.list(PageRequest.of(0, 10), "b", null);
 
         verify(favorites)
                 .findByOwnerIdAndMediaItem_Collection_IdInOrderByCreatedAtDesc(
@@ -118,7 +118,7 @@ class FavoriteServiceTest {
     void anUnavailableCollectionCannotBeAskedFor() {
         when(collections.getAvailableCollectionIds()).thenReturn(List.of("a"));
 
-        assertTrue(service.list(PageRequest.of(0, 10), "locked").isEmpty());
+        assertTrue(service.list(PageRequest.of(0, 10), "locked", null).isEmpty());
         verify(favorites, never())
                 .findByOwnerIdAndMediaItem_Collection_IdInOrderByCreatedAtDesc(
                         any(), any(), any());
@@ -137,9 +137,28 @@ class FavoriteServiceTest {
         when(collections.getAllCollections()).thenReturn(available);
 
         assertEquals(
-                List.of(new FavoriteCollectionDTO("a", "alpha", 1),
-                        new FavoriteCollectionDTO("z", "Zulu", 2)),
+                List.of(new FavoriteCollectionDTO("a", "alpha", 1, "MOVIES"),
+                        new FavoriteCollectionDTO("z", "Zulu", 2, "MOVIES")),
                 service.collections());
+    }
+
+    @Test
+    void listForOneKindQueriesOnlyCollectionsOfThatKind() {
+        Collection clips = collection("v", "Clips");
+        clips.setType("VIDEOS");
+        List<Collection> all = List.of(collection("f", "Films"), clips);
+        when(collections.getAllCollections()).thenReturn(all);
+        when(collections.getAvailableCollectionIds()).thenReturn(List.of("f", "v"));
+        when(favorites
+                .findByOwnerIdAndMediaItem_Collection_IdInOrderByCreatedAtDesc(
+                        any(), any(), any()))
+                .thenReturn(Page.empty());
+
+        service.list(PageRequest.of(0, 10), null, "VIDEOS");
+
+        verify(favorites)
+                .findByOwnerIdAndMediaItem_Collection_IdInOrderByCreatedAtDesc(
+                        "local", List.of("v"), PageRequest.of(0, 10));
     }
 
     private static Collection collection(String id, String title) {
