@@ -93,6 +93,23 @@ class SyncUnreadableVideoTest {
         assertEquals(120L, after.get("Good").getDurationSeconds());
     }
 
+    @Test
+    void readsTheNfoOfAVideoNotNamedAfterItsFolder() throws Exception {
+        Path movies = Files.createDirectories(DIR.resolve("renamed"));
+        Path folder = Files.createDirectories(movies.resolve("Folder Name"));
+        Files.writeString(folder.resolve("other.mp4"), "not really a film");
+        Files.writeString(folder.resolve("movie.nfo"), "<movie><title>From NFO</title></movie>");
+        film(movies, "Zeta");
+        String id = collections.save(new Collection(null, "Renamed", movies.toString(), "x")).getId();
+
+        try (MockedStatic<VideoDurationUtils> probe = mockStatic(VideoDurationUtils.class)) {
+            probe.when(() -> VideoDurationUtils.getDuration(any())).thenReturn(90.0);
+            sync.synchronizeCollection(id);
+        }
+
+        assertEquals(List.of("From NFO", "Zeta"), byTitle(id).keySet().stream().sorted().toList());
+    }
+
     private Path film(Path movies, String name) throws IOException {
         Path folder = Files.createDirectories(movies.resolve(name));
         Files.writeString(folder.resolve(name + ".mp4"), "not really a film");

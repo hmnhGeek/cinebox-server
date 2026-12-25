@@ -4,6 +4,12 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- Favourites can be listed for one kind of collection (`type` parameter), and each favourite collection now says its kind.
+
+### Fixed
+- A movie with an NFO whose video is not named after its folder no longer makes the whole library scan fail.
+
 ## 2.2.0 - 2026-12-25
 
 ### Added

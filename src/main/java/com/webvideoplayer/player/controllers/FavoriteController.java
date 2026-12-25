@@ -26,14 +26,16 @@ public class FavoriteController {
     public ResponseEntity<Page<FavoriteDTO>> list(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "60") int size,
-            @RequestParam(required = false) String collectionId
+            @RequestParam(required = false) String collectionId,
+            @RequestParam(required = false) String type
     ) {
         return ResponseEntity.ok(favoriteService.list(
                 PageRequest.of(
                         Math.max(page, 0),
                         Math.min(Math.max(size, 1), MAX_PAGE_SIZE)
                 ),
-                collectionId
+                collectionId,
+                type
         ));
     }
 
