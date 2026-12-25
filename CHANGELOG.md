@@ -4,6 +4,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 2.2.0 - 2026-12-25
+
 ### Added
 - Importing a banner folder runs in the background, with progress and a way to stop it.
 - Uploads are held in memory and limited to pictures, so no unencrypted temporary file is written.
@@ -12,8 +14,6 @@ All notable changes to this project are recorded here. Every commit adds an entr
 - A studio can have its own search thumbnail, uploaded and stored encrypted.
 - An imported picture can be left out of a studio banner.
 - A studio banner can take turns through a folder's pictures, each with its own saved position. CineBox keeps an encrypted copy of each and only reads the folder, which only someone on the computer running it can choose.
-
-### Added
 - A studio banner can be repositioned: `PUT /api/v1/studios/{id}/banner/position`, and optional `positionX` and `positionY` when uploading. The stored picture is not changed. Two optional columns are added to studios.
 
 ## 2.1.0 - 2026-12-24
