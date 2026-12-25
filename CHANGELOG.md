@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- Search suggestions include studios by name, for studios with a film the viewer may see, with their banner.
 - A folder picture can be left out of a studio banner, without touching the file.
 - A studio banner can come from a folder: a random picture each visit, with its own saved position. The folder is only read, and only someone on the computer running CineBox can choose it.
 

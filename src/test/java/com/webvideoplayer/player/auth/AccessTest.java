@@ -366,7 +366,7 @@ class AccessTest {
                  "/api/v1/collections/video", "/api/v1/collections/metadata", "/api/v1/collections/backdrop" ->
                     List.of("?mediaItemId=" + side.item());
             case "/api/v1/collections/hero-image" -> List.of("?collectionId=" + side.collection());
-            case "/api/v1/search/suggestions" -> List.of("?q=Film", "?q=Actor", "?q=Alpha");
+            case "/api/v1/search/suggestions" -> List.of("?q=Film", "?q=Actor", "?q=Alpha", "?q=Studio");
             case "/api/v1/search/results" -> List.of("?q=Film", "?q=Actor", "?q=plot");
             case "/api/v1/photos/search" -> List.of("?q=Album", "?q=one");
             case "/api/v1/discovery/actors" -> List.of("", "?query=Actor");

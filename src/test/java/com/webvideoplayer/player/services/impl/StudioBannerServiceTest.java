@@ -191,6 +191,28 @@ class StudioBannerServiceTest {
     }
 
     @Test
+    void thumbnailIsSteadyAndSkipsLeftOutPictures() throws Exception {
+        filmsAvailable(true);
+        Studio studio = new Studio();
+        studio.setId("s1");
+        assertNull(service.thumbnail(studio));
+
+        service.upload("s1", png(), null, null);
+        assertEquals("/api/v1/studios/s1/banner", service.thumbnail(studio).url());
+
+        Path folder = pictureFolder();
+        service.useFolder("s1", folder.toString());
+        studio.setBannerFolder(folder.toString());
+        List<String> ids = service.pictureIds("s1");
+        assertTrue(service.thumbnail(studio).url().endsWith(ids.get(1)));
+
+        service.excludePicture("s1", ids.get(1), true);
+        assertTrue(service.thumbnail(studio).url().endsWith(ids.get(2)));
+        service.excludePicture("s1", ids.get(2), true);
+        assertEquals("/api/v1/studios/s1/banner", service.thumbnail(studio).url());
+    }
+
+    @Test
     void folderThatIsAwayLeavesTheSinglePicture() throws Exception {
         filmsAvailable(true);
         service.upload("s1", png(), null, null);

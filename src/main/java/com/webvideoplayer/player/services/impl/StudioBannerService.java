@@ -45,6 +45,43 @@ public class StudioBannerService {
     public record Position(Integer x, Integer y, boolean excluded) {
     }
 
+    /** A banner to show in a small space. */
+    public record Thumbnail(String url, Integer x, Integer y) {
+    }
+
+    /**
+     * The studio's banner for a list, or null. Unlike the page it does not take
+     * turns: a folder always gives its first picture that is not left out.
+     * The caller has already checked that the studio may be seen.
+     */
+    @Transactional(readOnly = true)
+    public Thumbnail thumbnail(Studio studio) {
+        String base = "/api/v1/studios/" + studio.getId() + "/banner";
+        int broken = 0;
+        for (Path file : folders.list(studio.getBannerFolder())) {
+            var hash = folders.hashOf(file);
+            if (hash.isEmpty() || folders.read(file).isEmpty()) {
+                if (++broken >= 5) {
+                    break;
+                }
+                continue;
+            }
+            var saved = pictureRepository
+                    .findByStudioIdAndContentHash(studio.getId(), hash.get())
+                    .orElse(null);
+            if (saved == null) {
+                return new Thumbnail(base + "/pictures/" + pictureId(studio, file), null, null);
+            }
+            if (!Boolean.TRUE.equals(saved.getExcluded())) {
+                return new Thumbnail(base + "/pictures/" + pictureId(studio, file),
+                        saved.getPositionX(), saved.getPositionY());
+            }
+        }
+        return storage.exists(owner(studio))
+                ? new Thumbnail(base, studio.getBannerPositionX(), studio.getBannerPositionY())
+                : null;
+    }
+
     /** With a folder, picks a picture at random, other than the one shown last. */
     @Transactional(readOnly = true)
     public StudioDetailsDTO get(String studioId, String after) {
