@@ -13,6 +13,8 @@ import com.webvideoplayer.player.dto.VideoMetadata;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.services.impl.CollectionService;
 import com.webvideoplayer.player.services.impl.MediaBarService;
+import com.webvideoplayer.player.dto.SyncJobDTO;
+import com.webvideoplayer.player.services.impl.CollectionSyncService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -37,6 +39,7 @@ public class CollectionController {
     private final CollectionService collectionService;
     private final CurrentUser currentUser;
     private final MediaBarService mediaBarService;
+    private final CollectionSyncService collectionSyncService;
 
     /*
      * 1. Add collection
@@ -239,14 +242,20 @@ public class CollectionController {
         return ResponseEntity.ok(videoMetadata);
     }
 
+    /** Starts a sync on the server, or returns the one this collection already has. */
     @PostMapping("/sync")
-    public ResponseEntity<Void> sync(
+    public SyncJobDTO sync(
             @RequestParam String collectionId
-    ) throws IOException {
+    ) {
 
-        collectionService.synchroniseCollection(collectionId);
+        return collectionSyncService.start(collectionId);
+    }
 
-        return ResponseEntity.noContent().build();
+    /** What each collection's latest sync is doing, so a reloaded page can pick it up. */
+    @GetMapping("/sync-jobs")
+    public List<SyncJobDTO> getSyncJobs() {
+
+        return collectionSyncService.jobs();
     }
 
     /**

@@ -836,12 +836,6 @@ public class CollectionService {
                 ));
     }
 
-    public void synchroniseCollection(String collectionId) {
-        mediaCatalogSyncAsyncService.synchronizeCollectionAsync(
-                collectionId
-        );
-    }
-
     public PreviewStatusDTO generatePreviews(String collectionId) {
         return previewGenerationService.start(collectionId);
     }
