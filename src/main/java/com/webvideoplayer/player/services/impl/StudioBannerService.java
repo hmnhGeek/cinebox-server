@@ -1,6 +1,7 @@
 package com.webvideoplayer.player.services.impl;
 
 import com.webvideoplayer.player.dto.StudioDetailsDTO;
+import com.webvideoplayer.player.dto.StudioImportDTO;
 import com.webvideoplayer.player.entities.Studio;
 import com.webvideoplayer.player.entities.StudioBannerPicture;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
@@ -40,6 +41,7 @@ public class StudioBannerService {
     private final StudioBannerStorage storage;
     private final StudioBannerFolder folders;
     private final StudioBannerPictureRepository pictureRepository;
+    private final StudioBannerImports imports;
 
     /** A null position means the default framing. */
     public record Position(Integer x, Integer y, boolean excluded) {
@@ -78,31 +80,13 @@ public class StudioBannerService {
     }
 
     /**
-     * Saves an encrypted copy of every picture in the folder and lets them take
+     * Starts saving an encrypted copy of every picture in the folder, to take
      * turns. The folder is only read, and pictures imported before are kept.
      */
-    @Transactional
-    public StudioDetailsDTO importFolder(String studioId, String folder) {
+    @Transactional(readOnly = true)
+    public StudioImportDTO importFolder(String studioId, String folder) {
         Studio studio = requireVisible(studioId);
-        Path path = requireFolder(folder);
-        int imported = 0;
-        for (Path file : folders.list(path.toString())) {
-            // One at a time, so a large folder is never held in memory.
-            var picture = folders.read(file);
-            if (picture.isPresent()) {
-                String hash = picture.get().hash();
-                storage.store(pictureId(studio, hash),
-                        new AlbumImage(picture.get().bytes(), picture.get().contentType()));
-                pictureRepository.save(settingsFor(studio, hash));
-                imported++;
-            }
-        }
-        if (imported == 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "That folder has no JPEG, PNG, WebP or GIF pictures up to 15 MB.");
-        }
-        studio.setBannerRotation(true);
-        return toDTO(studio, null);
+        return imports.start(studio, requireFolder(folder));
     }
 
     /** Lets the imported pictures take turns again. */
@@ -117,6 +101,10 @@ public class StudioBannerService {
     @Transactional
     public StudioDetailsDTO removePictures(String studioId) {
         Studio studio = requireVisible(studioId);
+        if (imports.isActive(studioId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Wait for the import to finish, or stop it, before removing.");
+        }
         imported(studio).forEach(saved -> storage.remove(pictureId(studio, saved.getContentHash())));
         studio.setBannerRotation(false);
         return toDTO(studio, null);
@@ -174,19 +162,6 @@ public class StudioBannerService {
         saved.setExcluded(excluded);
         pictureRepository.save(saved);
         return positionOf(saved);
-    }
-
-    private StudioBannerPicture settingsFor(Studio studio, String hash) {
-        return pictureRepository
-                .findByStudioIdAndContentHash(studio.getId(), hash)
-                .orElseGet(() -> {
-                    StudioBannerPicture created = new StudioBannerPicture();
-                    created.setStudioId(studio.getId());
-                    created.setContentHash(hash);
-                    created.setPositionX(50);
-                    created.setPositionY(45);
-                    return created;
-                });
     }
 
     /** A new picture starts at the given position, or at the default framing. */
@@ -318,7 +293,7 @@ public class StudioBannerService {
     }
 
     /** Also the copy's folder name: it says nothing about the file it came from. */
-    private static String pictureId(Studio studio, String hash) {
+    static String pictureId(Studio studio, String hash) {
         return opaqueId("studio-picture:" + studio.getId() + ":" + hash);
     }
 

@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- Importing a banner folder runs in the background, with progress and a way to stop it.
 - Uploads are held in memory and limited to pictures, so no unencrypted temporary file is written.
 - Search suggestions include studios by name, for studios with a film the viewer may see, with their thumbnail.
 - `GET /api/v1/search/studios` lists the matching studios for the full results page.

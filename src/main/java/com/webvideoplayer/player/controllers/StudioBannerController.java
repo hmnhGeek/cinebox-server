@@ -1,6 +1,7 @@
 package com.webvideoplayer.player.controllers;
 
 import com.webvideoplayer.player.dto.StudioDetailsDTO;
+import com.webvideoplayer.player.dto.StudioImportDTO;
 import com.webvideoplayer.player.services.impl.ProfileImageCipher;
 import com.webvideoplayer.player.services.impl.StudioBannerService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,7 +33,7 @@ public class StudioBannerController {
 
     /** Choosing a folder on this computer is only for someone sitting at it. */
     @PutMapping("/banner/folder")
-    public StudioDetailsDTO useFolder(
+    public StudioImportDTO useFolder(
             @PathVariable String studioId,
             @RequestBody FolderChoice choice,
             HttpServletRequest request) {

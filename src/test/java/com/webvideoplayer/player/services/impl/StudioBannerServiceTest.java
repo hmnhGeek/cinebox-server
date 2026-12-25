@@ -1,6 +1,8 @@
 package com.webvideoplayer.player.services.impl;
 
 import com.webvideoplayer.player.config.PersonProfileStorageProperties;
+import com.webvideoplayer.player.db.WriteTurns;
+import com.webvideoplayer.player.dto.StudioDetailsDTO;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.entities.Studio;
 import com.webvideoplayer.player.entities.StudioBannerPicture;
@@ -37,6 +39,7 @@ class StudioBannerServiceTest {
     private final CollectionService collections = mock(CollectionService.class);
     private StudioBannerService service;
     private Path root;
+    private StudioBannerImports imports;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -64,9 +67,12 @@ class StudioBannerServiceTest {
             return picture;
         });
 
+        StudioBannerStorage storage =
+                new StudioBannerStorage(properties, new ProfileImageCipher(properties));
+        StudioBannerFolder folders = new StudioBannerFolder();
+        imports = new StudioBannerImports(storage, folders, pictures, studios, new WriteTurns());
         service = new StudioBannerService(studios, items, collections,
-                new StudioBannerStorage(properties, new ProfileImageCipher(properties)),
-                new StudioBannerFolder(), pictures);
+                storage, folders, pictures, imports);
     }
 
     private void filmsAvailable(boolean available) {
@@ -143,12 +149,38 @@ class StudioBannerServiceTest {
         return folder;
     }
 
+    /** Imports and waits for it to finish. */
+    private StudioDetailsDTO importAndWait(Path folder) {
+        service.importFolder("s1", folder.toString());
+        imports.await();
+        return service.get("s1", null);
+    }
+
+    @Test
+    void importReportsItsProgressAndCanBeForgotten() throws Exception {
+        filmsAvailable(true);
+        var started = service.importFolder("s1", pictureFolder().toString());
+        assertEquals(3, started.total());
+        imports.await();
+
+        var finished = imports.statuses().get(0);
+        assertEquals("DONE", finished.state());
+        assertEquals(3, finished.done());
+        assertEquals(1, finished.skipped());
+        imports.dismiss("s1");
+        assertTrue(imports.statuses().isEmpty());
+
+        Path empty = Files.createDirectory(temp.resolve("empty"));
+        assertThrows(ResponseStatusException.class,
+                () -> service.importFolder("s1", empty.toString()));
+    }
+
     @Test
     void importedPicturesAreEncryptedAndOutliveTheFolder() throws Exception {
         filmsAvailable(true);
         Path folder = pictureFolder();
         byte[] original = Files.readAllBytes(folder.resolve("one.png"));
-        assertNotNull(service.importFolder("s1", folder.toString()).pictureId());
+        assertNotNull(importAndWait(folder).pictureId());
 
         // The fake and the hidden file are passed over; the originals are untouched.
         List<String> ids = service.pictureIds("s1");
@@ -179,7 +211,7 @@ class StudioBannerServiceTest {
     @Test
     void leftOutPicturesAreNotShown() throws Exception {
         filmsAvailable(true);
-        service.importFolder("s1", pictureFolder().toString());
+        importAndWait(pictureFolder());
         List<String> ids = service.pictureIds("s1");
 
         assertTrue(service.excludePicture("s1", ids.get(0), true).excluded());
@@ -199,7 +231,7 @@ class StudioBannerServiceTest {
     void onlyRemovingPicturesDeletesTheCopies() throws Exception {
         filmsAvailable(true);
         Path folder = pictureFolder();
-        service.importFolder("s1", folder.toString());
+        importAndWait(folder);
         List<String> ids = service.pictureIds("s1");
         service.repositionPicture("s1", ids.get(0), 3, 4);
 
@@ -215,7 +247,7 @@ class StudioBannerServiceTest {
         assertEquals("/api/v1/studios/s1/banner", removed.bannerUrl());
         assertThrows(ResponseStatusException.class, () -> service.picture("s1", ids.get(0)));
 
-        service.importFolder("s1", folder.toString());
+        importAndWait(folder);
         assertEquals(3, service.picturePosition("s1", ids.get(0)).x());
         assertThrows(ResponseStatusException.class,
                 () -> service.importFolder("s1", temp.resolve("nowhere").toString()));
