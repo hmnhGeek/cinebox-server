@@ -34,6 +34,7 @@ public class SearchService {
     private static final int MAX_SUGGESTION_LIMIT = 12;
     private static final int MAX_ACTOR_SUGGESTIONS = 4;
     private static final int MAX_STUDIO_SUGGESTIONS = 4;
+    private static final int MAX_STUDIO_RESULTS = 48;
 
     private final ActorDirectory actorDirectory;
     private final MediaItemRepository mediaItemRepository;
@@ -79,15 +80,8 @@ public class SearchService {
                 ))
                 .toList();
 
-        List<StudioSuggestion> studios = collectionIds.isEmpty()
-                ? List.of()
-                : studioRepository.searchInCollections(
-                                normalizedQuery,
-                                collectionIds,
-                                PageRequest.of(0, MAX_STUDIO_SUGGESTIONS))
-                        .stream()
-                        .map(this::toStudioSuggestion)
-                        .toList();
+        List<StudioSuggestion> studios = findStudios(
+                normalizedQuery, collectionIds, MAX_STUDIO_SUGGESTIONS);
 
         // Find matching videos using the existing search query.
         Page<MediaItem> videoPage = collectionIds.isEmpty()
@@ -126,6 +120,37 @@ public class SearchService {
                 results,
                 hasMore
         );
+    }
+
+    /* The studios for the full results page. */
+    public List<StudioSuggestion> searchStudios(String query) {
+        String normalizedQuery = normalizeQuery(query);
+
+        if (normalizedQuery.isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Search query cannot be empty"
+            );
+        }
+
+        return findStudios(
+                normalizedQuery, getAvailableCollectionIds(), MAX_STUDIO_RESULTS);
+    }
+
+    private List<StudioSuggestion> findStudios(
+            String query,
+            List<String> collectionIds,
+            int max
+    ) {
+        if (collectionIds.isEmpty()) {
+            return List.of();
+        }
+
+        return studioRepository.searchInCollections(
+                        query, collectionIds, PageRequest.of(0, max))
+                .stream()
+                .map(this::toStudioSuggestion)
+                .toList();
     }
 
     public Page<VideoMetadata> searchResults(

@@ -210,6 +210,14 @@ class StudioBannerServiceTest {
         assertTrue(service.thumbnail(studio).url().endsWith(ids.get(2)));
         service.excludePicture("s1", ids.get(2), true);
         assertEquals("/api/v1/studios/s1/banner", service.thumbnail(studio).url());
+
+        // A chosen picture is used even when left out, and keeps the choice when renamed.
+        assertTrue(service.useAsThumbnail("s1", ids.get(2), true).thumbnail());
+        studio.setBannerThumbnailHash(new StudioBannerFolder()
+                .hashOf(folder.resolve("two.png")).orElseThrow());
+        assertTrue(service.thumbnail(studio).url().endsWith(ids.get(2)));
+        Files.move(folder.resolve("two.png"), folder.resolve("zzz.png"));
+        assertTrue(service.thumbnail(studio).url().endsWith(service.pictureIds("s1").get(2)));
     }
 
     @Test

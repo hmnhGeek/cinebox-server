@@ -42,7 +42,7 @@ public class StudioBannerService {
     private final StudioBannerPictureRepository pictureRepository;
 
     /** A null position means the default framing. */
-    public record Position(Integer x, Integer y, boolean excluded) {
+    public record Position(Integer x, Integer y, boolean excluded, boolean thumbnail) {
     }
 
     /** A banner to show in a small space. */
@@ -51,14 +51,27 @@ public class StudioBannerService {
 
     /**
      * The studio's banner for a list, or null. Unlike the page it does not take
-     * turns: a folder always gives its first picture that is not left out.
+     * turns: a folder gives the picture chosen for this, or else its first one
+     * that is not left out.
      * The caller has already checked that the studio may be seen.
      */
     @Transactional(readOnly = true)
     public Thumbnail thumbnail(Studio studio) {
         String base = "/api/v1/studios/" + studio.getId() + "/banner";
+        List<Path> files = folders.list(studio.getBannerFolder());
+        if (studio.getBannerThumbnailHash() != null) {
+            for (Path file : files) {
+                if (folders.hashOf(file).map(hash -> isThumbnail(studio, hash)).orElse(false)) {
+                    var saved = pictureRepository.findByStudioIdAndContentHash(
+                            studio.getId(), studio.getBannerThumbnailHash());
+                    return new Thumbnail(base + "/pictures/" + pictureId(studio, file),
+                            saved.map(StudioBannerPicture::getPositionX).orElse(null),
+                            saved.map(StudioBannerPicture::getPositionY).orElse(null));
+                }
+            }
+        }
         int broken = 0;
-        for (Path file : folders.list(studio.getBannerFolder())) {
+        for (Path file : files) {
             var hash = folders.hashOf(file);
             if (hash.isEmpty() || folders.read(file).isEmpty()) {
                 if (++broken >= 5) {
@@ -139,7 +152,8 @@ public class StudioBannerService {
         saved.setPositionX(positionX);
         saved.setPositionY(positionY);
         pictureRepository.save(saved);
-        return new Position(positionX, positionY, Boolean.TRUE.equals(saved.getExcluded()));
+        return new Position(positionX, positionY, Boolean.TRUE.equals(saved.getExcluded()),
+                isThumbnail(studio, saved.getContentHash()));
     }
 
     /** Leaves a picture out of the banner, or puts it back. The file stays. */
@@ -151,6 +165,26 @@ public class StudioBannerService {
         saved.setExcluded(excluded);
         pictureRepository.save(saved);
         return positionOf(studio, picture);
+    }
+
+    /**
+     * Shows this folder picture in search, or goes back to the usual choice.
+     * It may be one that is left out of the backdrops.
+     */
+    @Transactional
+    public Position useAsThumbnail(String studioId, String pictureId, boolean chosen) {
+        Studio studio = requireVisible(studioId);
+        StudioBannerFolder.Picture picture = requirePicture(studio, pictureId);
+        if (chosen) {
+            studio.setBannerThumbnailHash(picture.hash());
+        } else if (isThumbnail(studio, picture.hash())) {
+            studio.setBannerThumbnailHash(null);
+        }
+        return positionOf(studio, picture);
+    }
+
+    private static boolean isThumbnail(Studio studio, String hash) {
+        return hash.equals(studio.getBannerThumbnailHash());
     }
 
     private StudioBannerPicture settingsFor(Studio studio, StudioBannerFolder.Picture picture) {
@@ -290,8 +324,9 @@ public class StudioBannerService {
         return pictureRepository
                 .findByStudioIdAndContentHash(studio.getId(), picture.hash())
                 .map(saved -> new Position(saved.getPositionX(), saved.getPositionY(),
-                        Boolean.TRUE.equals(saved.getExcluded())))
-                .orElse(new Position(null, null, false));
+                        Boolean.TRUE.equals(saved.getExcluded()),
+                        isThumbnail(studio, picture.hash())))
+                .orElse(new Position(null, null, false, isThumbnail(studio, picture.hash())));
     }
 
     /** An ID that says nothing about the file's name. */

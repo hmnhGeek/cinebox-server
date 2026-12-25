@@ -6,6 +6,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ### Added
 - Search suggestions include studios by name, for studios with a film the viewer may see, with their banner.
+- `GET /api/v1/search/studios` lists the matching studios for the full results page.
+- A folder picture can be chosen as the studio's search thumbnail.
 - A folder picture can be left out of a studio banner, without touching the file.
 - A studio banner can come from a folder: a random picture each visit, with its own saved position. The folder is only read, and only someone on the computer running CineBox can choose it.
 
