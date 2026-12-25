@@ -31,6 +31,9 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest
 class BackupRoundTripTest {
 
+    /** Stands for a CineBox that may restore the backup, whatever version wrote it. */
+    private static final String AT_LEAST_AS_NEW = "999.0.0";
+
     private static final Path DIR;
     private static final String PASSWORD = "a long backup password";
 
@@ -118,7 +121,7 @@ class BackupRoundTripTest {
                 Map.of("person-profiles", DIR.resolve("target/person-profiles")));
         Files.createDirectories(other.database().getParent());
         Files.writeString(other.database(), "what was there before");
-        BackupService there = new BackupService(layoutWithAll(other), dataSource, new WriteTurns(), "2.0.0");
+        BackupService there = new BackupService(layoutWithAll(other), dataSource, new WriteTurns(), AT_LEAST_AS_NEW);
 
         // An older CineBox refuses it, and a wrong password leaves nothing behind.
         BackupService older = new BackupService(layoutWithAll(other), dataSource, new WriteTurns(), "1.0.0");
@@ -168,7 +171,7 @@ class BackupRoundTripTest {
         BackupLayout layout = new BackupLayout(target.resolve("test.db"), true,
                 DIR.resolve("blocked-keys/db.key"), DIR.resolve("blocked-keys/img.key"), folders);
 
-        BackupService there = new BackupService(layout, dataSource, new WriteTurns(), "2.0.0");
+        BackupService there = new BackupService(layout, dataSource, new WriteTurns(), AT_LEAST_AS_NEW);
         there.prepare(new ByteArrayInputStream(file), PASSWORD);
         there.confirm();
         RestoreApplier.apply(layout);
