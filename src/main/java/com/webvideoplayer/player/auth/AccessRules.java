@@ -138,7 +138,9 @@ public final class AccessRules {
         admin("PUT /api/v1/studios/{studioId}/banner/position");
         admin("PUT /api/v1/studios/{studioId}/banner/folder");
         admin("DELETE /api/v1/studios/{studioId}/banner/folder");
+        admin("PUT /api/v1/studios/{studioId}/banner/folder/use");
         admin("GET /api/v1/studios/{studioId}/banner/pictures");
+        admin("DELETE /api/v1/studios/{studioId}/banner/pictures");
         member("GET /api/v1/studios/{studioId}/banner/pictures/{pictureId}");
         admin("GET /api/v1/studios/{studioId}/banner/pictures/{pictureId}/position");
         admin("PUT /api/v1/studios/{studioId}/banner/pictures/{pictureId}/position");

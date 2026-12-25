@@ -17,6 +17,7 @@ public record StudioDetailsDTO(
         String imageUrl,
         Integer imagePositionX,
         Integer imagePositionY,
-        String thumbnailUrl
+        String thumbnailUrl,
+        boolean hasPictures
 ) {
 }

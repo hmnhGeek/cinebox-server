@@ -37,7 +37,17 @@ public class StudioBannerController {
             @RequestBody FolderChoice choice,
             HttpServletRequest request) {
         FolderController.requireThisComputer(request);
-        return studioBannerService.useFolder(studioId, choice.folder());
+        return studioBannerService.importFolder(studioId, choice.folder());
+    }
+
+    @PutMapping("/banner/folder/use")
+    public StudioDetailsDTO useImported(@PathVariable String studioId) {
+        return studioBannerService.useImported(studioId);
+    }
+
+    @DeleteMapping("/banner/pictures")
+    public StudioDetailsDTO removePictures(@PathVariable String studioId) {
+        return studioBannerService.removePictures(studioId);
     }
 
     @DeleteMapping("/banner/folder")

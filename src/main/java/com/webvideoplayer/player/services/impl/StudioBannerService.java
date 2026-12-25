@@ -77,43 +77,78 @@ public class StudioBannerService {
         return toDTO(requireVisible(studioId), after);
     }
 
+    /**
+     * Saves an encrypted copy of every picture in the folder and lets them take
+     * turns. The folder is only read, and pictures imported before are kept.
+     */
     @Transactional
-    public StudioDetailsDTO useFolder(String studioId, String folder) {
+    public StudioDetailsDTO importFolder(String studioId, String folder) {
         Studio studio = requireVisible(studioId);
         Path path = requireFolder(folder);
-        if (folders.list(path.toString()).isEmpty()) {
+        int imported = 0;
+        for (Path file : folders.list(path.toString())) {
+            // One at a time, so a large folder is never held in memory.
+            var picture = folders.read(file);
+            if (picture.isPresent()) {
+                String hash = picture.get().hash();
+                storage.store(pictureId(studio, hash),
+                        new AlbumImage(picture.get().bytes(), picture.get().contentType()));
+                pictureRepository.save(settingsFor(studio, hash));
+                imported++;
+            }
+        }
+        if (imported == 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "That folder has no JPEG, PNG, WebP or GIF pictures up to 15 MB.");
         }
-        studio.setBannerFolder(path.toString());
+        studio.setBannerRotation(true);
         return toDTO(studio, null);
     }
 
-    /** Back to the single picture. Saved folder positions are kept. */
+    /** Lets the imported pictures take turns again. */
+    @Transactional
+    public StudioDetailsDTO useImported(String studioId) {
+        Studio studio = requireVisible(studioId);
+        studio.setBannerRotation(true);
+        return toDTO(studio, null);
+    }
+
+    /** Deletes CineBox's copies. Their settings are kept for a later import. */
+    @Transactional
+    public StudioDetailsDTO removePictures(String studioId) {
+        Studio studio = requireVisible(studioId);
+        imported(studio).forEach(saved -> storage.remove(pictureId(studio, saved.getContentHash())));
+        studio.setBannerRotation(false);
+        return toDTO(studio, null);
+    }
+
+    /** Back to the single picture. The imported ones stay. */
     @Transactional
     public StudioDetailsDTO stopUsingFolder(String studioId) {
         Studio studio = requireVisible(studioId);
-        studio.setBannerFolder(null);
+        studio.setBannerRotation(false);
         return toDTO(studio, null);
     }
 
     @Transactional(readOnly = true)
     public List<String> pictureIds(String studioId) {
         Studio studio = requireVisible(studioId);
-        return folders.list(studio.getBannerFolder()).stream()
-                .map(file -> pictureId(studio, file))
+        return imported(studio).stream()
+                .map(saved -> pictureId(studio, saved.getContentHash()))
+                .sorted()
                 .toList();
     }
 
     @Transactional(readOnly = true)
-    public StudioBannerFolder.Picture picture(String studioId, String pictureId) {
-        return requirePicture(requireVisible(studioId), pictureId);
+    public ProfileImageCipher.Decrypted picture(String studioId, String pictureId) {
+        requirePicture(requireVisible(studioId), pictureId);
+        return storage.read(pictureId);
     }
 
     @Transactional(readOnly = true)
     public Position picturePosition(String studioId, String pictureId) {
         Studio studio = requireVisible(studioId);
-        return positionOf(studio, requirePicture(studio, pictureId));
+        return positionOf(requirePicture(studio, pictureId));
     }
 
     @Transactional
@@ -124,7 +159,7 @@ public class StudioBannerService {
         if (positionX == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid banner position");
         }
-        StudioBannerPicture saved = settingsFor(studio, requirePicture(studio, pictureId));
+        StudioBannerPicture saved = requirePicture(studio, pictureId);
         saved.setPositionX(positionX);
         saved.setPositionY(positionY);
         pictureRepository.save(saved);
@@ -135,20 +170,19 @@ public class StudioBannerService {
     @Transactional
     public Position excludePicture(String studioId, String pictureId, boolean excluded) {
         Studio studio = requireVisible(studioId);
-        StudioBannerFolder.Picture picture = requirePicture(studio, pictureId);
-        StudioBannerPicture saved = settingsFor(studio, picture);
+        StudioBannerPicture saved = requirePicture(studio, pictureId);
         saved.setExcluded(excluded);
         pictureRepository.save(saved);
-        return positionOf(studio, picture);
+        return positionOf(saved);
     }
 
-    private StudioBannerPicture settingsFor(Studio studio, StudioBannerFolder.Picture picture) {
+    private StudioBannerPicture settingsFor(Studio studio, String hash) {
         return pictureRepository
-                .findByStudioIdAndContentHash(studio.getId(), picture.hash())
+                .findByStudioIdAndContentHash(studio.getId(), hash)
                 .orElseGet(() -> {
                     StudioBannerPicture created = new StudioBannerPicture();
                     created.setStudioId(studio.getId());
-                    created.setContentHash(picture.hash());
+                    created.setContentHash(hash);
                     created.setPositionX(50);
                     created.setPositionY(45);
                     return created;
@@ -164,7 +198,7 @@ public class StudioBannerService {
         storage.store(owner(studio), file);
         place(studio, positionX, positionY);
         // A newly uploaded picture is the one to show.
-        studio.setBannerFolder(null);
+        studio.setBannerRotation(false);
         return toDTO(studio, null);
     }
 
@@ -245,65 +279,54 @@ public class StudioBannerService {
         String imageUrl = uploaded ? base : null;
         Integer imageX = uploaded ? studio.getBannerPositionX() : null;
         Integer imageY = uploaded ? studio.getBannerPositionY() : null;
-        boolean folderChosen = studio.getBannerFolder() != null;
+        List<StudioBannerPicture> pictures = new ArrayList<>(imported(studio));
+        boolean hasPictures = !pictures.isEmpty();
+        boolean folderChosen = hasPictures && Boolean.TRUE.equals(studio.getBannerRotation());
 
-        // A folder that is away or empty quietly leaves the single picture in place.
-        List<Path> files = new ArrayList<>(folders.list(studio.getBannerFolder()));
-        Collections.shuffle(files);
-        if (files.size() > 1) {
-            files.sort((a, b) -> Boolean.compare(
-                    pictureId(studio, a).equals(after), pictureId(studio, b).equals(after)));
-        }
-        // A few broken files are passed over; left-out pictures do not count.
-        int broken = 0;
-        for (Path file : files) {
-            if (broken >= 5) {
-                break;
+        if (folderChosen) {
+            pictures.removeIf(saved -> Boolean.TRUE.equals(saved.getExcluded()));
+            Collections.shuffle(pictures);
+            if (pictures.size() > 1) {
+                pictures.sort((a, b) -> Boolean.compare(
+                        pictureId(studio, a.getContentHash()).equals(after),
+                        pictureId(studio, b.getContentHash()).equals(after)));
             }
-            var hash = folders.hashOf(file);
-            if (hash.isEmpty()) {
-                broken++;
-                continue;
-            }
-            if (pictureRepository.findByStudioIdAndContentHash(studio.getId(), hash.get())
-                    .map(saved -> Boolean.TRUE.equals(saved.getExcluded()))
-                    .orElse(false)) {
-                continue;
-            }
-            var picture = folders.read(file);
-            if (picture.isPresent()) {
-                String id = pictureId(studio, file);
-                Position position = positionOf(studio, picture.get());
+            if (!pictures.isEmpty()) {
+                StudioBannerPicture picked = pictures.get(0);
+                String id = pictureId(studio, picked.getContentHash());
+                Position position = positionOf(picked);
                 return new StudioDetailsDTO(studio.getId(), studio.getName(),
                         base + "/pictures/" + id, position.x(), position.y(), id,
-                        folderChosen, imageUrl, imageX, imageY, thumbnailUrl(studio));
+                        true, imageUrl, imageX, imageY, thumbnailUrl(studio), true);
             }
         }
         return new StudioDetailsDTO(studio.getId(), studio.getName(),
                 imageUrl, imageX, imageY, null, folderChosen, imageUrl, imageX, imageY,
-                thumbnailUrl(studio));
+                thumbnailUrl(studio), hasPictures);
     }
 
-    private Position positionOf(Studio studio, StudioBannerFolder.Picture picture) {
-        return pictureRepository
-                .findByStudioIdAndContentHash(studio.getId(), picture.hash())
-                .map(saved -> new Position(saved.getPositionX(), saved.getPositionY(),
-                        Boolean.TRUE.equals(saved.getExcluded())))
-                .orElse(new Position(null, null, false));
+    /** The pictures that have a stored copy; other rows only remember settings. */
+    private List<StudioBannerPicture> imported(Studio studio) {
+        return pictureRepository.findByStudioId(studio.getId()).stream()
+                .filter(saved -> storage.exists(pictureId(studio, saved.getContentHash())))
+                .toList();
     }
 
-    /** An ID that says nothing about the file's name. */
-    private static String pictureId(Studio studio, Path file) {
-        byte[] seed = (studio.getId() + "/" + file.getFileName()).getBytes(StandardCharsets.UTF_8);
-        return UUID.nameUUIDFromBytes(seed).toString();
+    private static Position positionOf(StudioBannerPicture saved) {
+        return new Position(saved.getPositionX(), saved.getPositionY(),
+                Boolean.TRUE.equals(saved.getExcluded()));
     }
 
-    /** The requested ID only ever picks from the folder's own list. */
-    private StudioBannerFolder.Picture requirePicture(Studio studio, String pictureId) {
-        return folders.list(studio.getBannerFolder()).stream()
-                .filter(file -> pictureId(studio, file).equals(pictureId))
+    /** Also the copy's folder name: it says nothing about the file it came from. */
+    private static String pictureId(Studio studio, String hash) {
+        return opaqueId("studio-picture:" + studio.getId() + ":" + hash);
+    }
+
+    /** The requested ID only ever picks from the studio's own pictures. */
+    private StudioBannerPicture requirePicture(Studio studio, String pictureId) {
+        return imported(studio).stream()
+                .filter(saved -> pictureId(studio, saved.getContentHash()).equals(pictureId))
                 .findFirst()
-                .flatMap(folders::read)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Picture not found"));
     }

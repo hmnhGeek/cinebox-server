@@ -40,8 +40,8 @@ public class Studio {
     @Column(name = "banner_position_y")
     private Integer bannerPositionY;
 
-    /** A folder whose pictures take turns as the banner, or null. Only ever read. */
-    @Column(name = "banner_folder", length = 1024)
-    private String bannerFolder;
+    /** True while the imported pictures take turns instead of the single one. */
+    @Column(name = "banner_rotation")
+    private Boolean bannerRotation;
 
 }

@@ -56,6 +56,8 @@ class StudioBannerServiceTest {
         StudioBannerPictureRepository pictures = mock(StudioBannerPictureRepository.class);
         when(pictures.findByStudioIdAndContentHash(any(), any()))
                 .thenAnswer(call -> Optional.ofNullable(saved.get(call.<String>getArgument(1))));
+        when(pictures.findByStudioId(any()))
+                .thenAnswer(call -> List.copyOf(saved.values()));
         when(pictures.save(any())).thenAnswer(call -> {
             StudioBannerPicture picture = call.getArgument(0);
             saved.put(picture.getContentHash(), picture);
@@ -142,92 +144,81 @@ class StudioBannerServiceTest {
     }
 
     @Test
-    void folderPicturesTakeTurnsAndKeepTheirOwnPosition() throws Exception {
+    void importedPicturesAreEncryptedAndOutliveTheFolder() throws Exception {
         filmsAvailable(true);
         Path folder = pictureFolder();
-        service.useFolder("s1", folder.toString());
+        byte[] original = Files.readAllBytes(folder.resolve("one.png"));
+        assertNotNull(service.importFolder("s1", folder.toString()).pictureId());
 
+        // The fake and the hidden file are passed over; the originals are untouched.
         List<String> ids = service.pictureIds("s1");
-        assertEquals(3, ids.size());
+        assertEquals(2, ids.size());
+        assertArrayEquals(original, Files.readAllBytes(folder.resolve("one.png")));
+        try (var files = Files.walk(studios())) {
+            List<Path> stored = files.filter(Files::isRegularFile)
+                    .filter(file -> !file.getFileName().toString().startsWith(".")).toList();
+            assertEquals(2, stored.size());
+            for (Path file : stored) {
+                assertEquals("hero.cbx", file.getFileName().toString());
+                assertEquals('C', Files.readAllBytes(file)[0]);
+            }
+        }
+
+        // Without the folder they are still shown, each in turn.
+        Files.move(folder, temp.resolve("away"));
         String first = service.get("s1", null).pictureId();
         for (int i = 0; i < 20; i++) {
             String next = service.get("s1", first).pictureId();
             assertNotEquals(first, next);
             first = next;
         }
-
-        // Listed by name: fake.jpg, one.png, two.png. The fake is never served.
-        assertThrows(ResponseStatusException.class, () -> service.picture("s1", ids.get(0)));
-        service.repositionPicture("s1", ids.get(1), 10, 20);
-        assertEquals(10, service.picturePosition("s1", ids.get(1)).x());
-        assertNull(service.picturePosition("s1", ids.get(2)).x());
-
-        Files.move(folder.resolve("one.png"), folder.resolve("renamed.png"));
-        String renamed = service.pictureIds("s1").get(1);
-        assertEquals(20, service.picturePosition("s1", renamed).y());
-        assertThrows(ResponseStatusException.class, () -> service.picture("s1", ids.get(1)));
+        assertEquals("image/png", service.picture("s1", ids.get(0)).contentType());
         assertThrows(ResponseStatusException.class, () -> service.picture("s1", "../one.png"));
     }
 
     @Test
     void leftOutPicturesAreNotShown() throws Exception {
         filmsAvailable(true);
-        service.useFolder("s1", pictureFolder().toString());
+        service.importFolder("s1", pictureFolder().toString());
         List<String> ids = service.pictureIds("s1");
 
-        assertTrue(service.excludePicture("s1", ids.get(1), true).excluded());
+        assertTrue(service.excludePicture("s1", ids.get(0), true).excluded());
         for (int i = 0; i < 10; i++) {
-            assertEquals(ids.get(2), service.get("s1", ids.get(2)).pictureId());
+            assertEquals(ids.get(1), service.get("s1", ids.get(1)).pictureId());
         }
-        // Moving it does not put it back.
-        assertTrue(service.repositionPicture("s1", ids.get(1), 1, 2).excluded());
+        assertTrue(service.repositionPicture("s1", ids.get(0), 1, 2).excluded());
 
-        service.excludePicture("s1", ids.get(2), true);
+        service.excludePicture("s1", ids.get(1), true);
         assertNull(service.get("s1", null).pictureId());
 
-        service.excludePicture("s1", ids.get(1), false);
-        assertEquals(ids.get(1), service.get("s1", null).pictureId());
+        service.excludePicture("s1", ids.get(0), false);
         assertEquals(2, service.get("s1", null).bannerPositionY());
     }
 
     @Test
-    void thumbnailIsItsOwnEncryptedPicture() throws Exception {
+    void onlyRemovingPicturesDeletesTheCopies() throws Exception {
         filmsAvailable(true);
-        service.upload("s1", png(), null, null);
-        assertNull(service.get("s1", null).thumbnailUrl());
-
-        assertEquals("/api/v1/studios/s1/thumbnail",
-                service.uploadThumbnail("s1", png()).thumbnailUrl());
-        assertEquals("image/png", service.readThumbnail("s1").contentType());
-        try (var files = Files.walk(studios())) {
-            assertEquals(2, files.filter(file -> file.toString().endsWith(".cbx")).count());
-        }
-
-        // Removing the banner leaves it, and removing it leaves the banner.
-        assertNotNull(service.remove("s1").thumbnailUrl());
-        service.upload("s1", png(), null, null);
-        assertNull(service.removeThumbnail("s1").thumbnailUrl());
-        assertEquals("image/png", service.read("s1").contentType());
-        assertThrows(ResponseStatusException.class, () -> service.readThumbnail("s1"));
-    }
-
-    @Test
-    void folderThatIsAwayLeavesTheSinglePicture() throws Exception {
-        filmsAvailable(true);
-        service.upload("s1", png(), null, null);
         Path folder = pictureFolder();
-        assertNotNull(service.useFolder("s1", folder.toString()).pictureId());
-        assertEquals("/api/v1/studios/s1/banner", service.get("s1", null).imageUrl());
+        service.importFolder("s1", folder.toString());
+        List<String> ids = service.pictureIds("s1");
+        service.repositionPicture("s1", ids.get(0), 3, 4);
 
-        Files.move(folder, temp.resolve("away"));
-        var away = service.get("s1", null);
-        assertNull(away.pictureId());
-        assertEquals("/api/v1/studios/s1/banner", away.bannerUrl());
-        assertTrue(away.folderChosen());
+        // A single picture takes over, and the imported ones wait.
+        var single = service.upload("s1", png(), null, null);
+        assertFalse(single.folderChosen());
+        assertTrue(single.hasPictures());
+        assertEquals(2, service.pictureIds("s1").size());
+        assertNotNull(service.useImported("s1").pictureId());
 
-        assertFalse(service.stopUsingFolder("s1").folderChosen());
+        var removed = service.removePictures("s1");
+        assertFalse(removed.hasPictures());
+        assertEquals("/api/v1/studios/s1/banner", removed.bannerUrl());
+        assertThrows(ResponseStatusException.class, () -> service.picture("s1", ids.get(0)));
+
+        service.importFolder("s1", folder.toString());
+        assertEquals(3, service.picturePosition("s1", ids.get(0)).x());
         assertThrows(ResponseStatusException.class,
-                () -> service.useFolder("s1", temp.resolve("nowhere").toString()));
+                () -> service.importFolder("s1", temp.resolve("nowhere").toString()));
     }
 
     @Test
@@ -236,7 +227,7 @@ class StudioBannerServiceTest {
         assertThrows(ResponseStatusException.class, () -> service.get("s1", null));
         assertThrows(ResponseStatusException.class, () -> service.read("s1"));
         assertThrows(ResponseStatusException.class,
-                () -> service.useFolder("s1", temp.toString()));
+                () -> service.importFolder("s1", temp.toString()));
         assertThrows(ResponseStatusException.class, () -> service.pictureIds("s1"));
         assertThrows(ResponseStatusException.class, () -> service.upload("s1", png(), null, null));
         assertFalse(Files.exists(studios()));
