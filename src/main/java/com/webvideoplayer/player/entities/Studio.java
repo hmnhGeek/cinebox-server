@@ -39,4 +39,8 @@ public class Studio {
 
     @Column(name = "banner_position_y")
     private Integer bannerPositionY;
+
+    /** A folder whose pictures take turns as the banner, or null. Only ever read. */
+    @Column(name = "banner_folder", length = 1024)
+    private String bannerFolder;
 }

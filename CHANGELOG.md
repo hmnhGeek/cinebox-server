@@ -5,6 +5,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- A studio banner can come from a folder: a random picture each visit, with its own saved position. The folder is only read, and only someone on the computer running CineBox can choose it.
+
+### Added
 - A studio banner can be repositioned: `PUT /api/v1/studios/{id}/banner/position`, and optional `positionX` and `positionY` when uploading. The stored picture is not changed. Two optional columns are added to studios.
 
 ## 2.1.0 - 2026-12-24

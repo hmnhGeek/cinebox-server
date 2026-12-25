@@ -3,7 +3,9 @@ package com.webvideoplayer.player.services.impl;
 import com.webvideoplayer.player.config.PersonProfileStorageProperties;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.entities.Studio;
+import com.webvideoplayer.player.entities.StudioBannerPicture;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
+import com.webvideoplayer.player.repositories.StudioBannerPictureRepository;
 import com.webvideoplayer.player.repositories.StudioRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,7 +19,9 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -48,8 +52,19 @@ class StudioBannerServiceTest {
         StudioRepository studios = mock(StudioRepository.class);
         when(studios.findById("s1")).thenReturn(Optional.of(studio));
 
+        Map<String, StudioBannerPicture> saved = new HashMap<>();
+        StudioBannerPictureRepository pictures = mock(StudioBannerPictureRepository.class);
+        when(pictures.findByStudioIdAndContentHash(any(), any()))
+                .thenAnswer(call -> Optional.ofNullable(saved.get(call.<String>getArgument(1))));
+        when(pictures.save(any())).thenAnswer(call -> {
+            StudioBannerPicture picture = call.getArgument(0);
+            saved.put(picture.getContentHash(), picture);
+            return picture;
+        });
+
         service = new StudioBannerService(studios, items, collections,
-                new StudioBannerStorage(properties, new ProfileImageCipher(properties)));
+                new StudioBannerStorage(properties, new ProfileImageCipher(properties)),
+                new StudioBannerFolder(), pictures);
     }
 
     private void filmsAvailable(boolean available) {
@@ -77,7 +92,7 @@ class StudioBannerServiceTest {
     @Test
     void uploadedBannerCanBeReadAndRemoved() throws Exception {
         filmsAvailable(true);
-        assertNull(service.get("s1").bannerUrl());
+        assertNull(service.get("s1", null).bannerUrl());
 
         assertEquals("/api/v1/studios/s1/banner", service.upload("s1", png(), null, null).bannerUrl());
         assertEquals("image/png", service.read("s1").contentType());
@@ -99,7 +114,7 @@ class StudioBannerServiceTest {
         assertThrows(ResponseStatusException.class, () -> service.reposition("s1", 10, 20));
 
         service.upload("s1", png(), 10, 20);
-        assertEquals(20, service.get("s1").bannerPositionY());
+        assertEquals(20, service.get("s1", null).bannerPositionY());
 
         byte[] stored = Files.readAllBytes(onlyFolder(studios()).resolve("hero.cbx"));
         assertEquals(80, service.reposition("s1", 80, 0).bannerPositionX());
@@ -114,11 +129,73 @@ class StudioBannerServiceTest {
         assertNull(service.upload("s1", png(), null, null).bannerPositionY());
     }
 
+    private Path pictureFolder() throws Exception {
+        Path folder = Files.createDirectory(temp.resolve("wallpapers"));
+        Files.write(folder.resolve("one.png"), png().getBytes());
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(new BufferedImage(9, 8, BufferedImage.TYPE_INT_RGB), "png", out);
+        Files.write(folder.resolve("two.png"), out.toByteArray());
+        Files.writeString(folder.resolve("notes.txt"), "not a picture");
+        Files.writeString(folder.resolve("fake.jpg"), "not a picture either");
+        Files.write(folder.resolve(".hidden.png"), png().getBytes());
+        return folder;
+    }
+
+    @Test
+    void folderPicturesTakeTurnsAndKeepTheirOwnPosition() throws Exception {
+        filmsAvailable(true);
+        Path folder = pictureFolder();
+        service.useFolder("s1", folder.toString());
+
+        List<String> ids = service.pictureIds("s1");
+        assertEquals(3, ids.size());
+        String first = service.get("s1", null).pictureId();
+        for (int i = 0; i < 20; i++) {
+            String next = service.get("s1", first).pictureId();
+            assertNotEquals(first, next);
+            first = next;
+        }
+
+        // Listed by name: fake.jpg, one.png, two.png. The fake is never served.
+        assertThrows(ResponseStatusException.class, () -> service.picture("s1", ids.get(0)));
+        service.repositionPicture("s1", ids.get(1), 10, 20);
+        assertEquals(10, service.picturePosition("s1", ids.get(1)).x());
+        assertNull(service.picturePosition("s1", ids.get(2)).x());
+
+        Files.move(folder.resolve("one.png"), folder.resolve("renamed.png"));
+        String renamed = service.pictureIds("s1").get(1);
+        assertEquals(20, service.picturePosition("s1", renamed).y());
+        assertThrows(ResponseStatusException.class, () -> service.picture("s1", ids.get(1)));
+        assertThrows(ResponseStatusException.class, () -> service.picture("s1", "../one.png"));
+    }
+
+    @Test
+    void folderThatIsAwayLeavesTheSinglePicture() throws Exception {
+        filmsAvailable(true);
+        service.upload("s1", png(), null, null);
+        Path folder = pictureFolder();
+        assertNotNull(service.useFolder("s1", folder.toString()).pictureId());
+        assertEquals("/api/v1/studios/s1/banner", service.get("s1", null).imageUrl());
+
+        Files.move(folder, temp.resolve("away"));
+        var away = service.get("s1", null);
+        assertNull(away.pictureId());
+        assertEquals("/api/v1/studios/s1/banner", away.bannerUrl());
+        assertTrue(away.folderChosen());
+
+        assertFalse(service.stopUsingFolder("s1").folderChosen());
+        assertThrows(ResponseStatusException.class,
+                () -> service.useFolder("s1", temp.resolve("nowhere").toString()));
+    }
+
     @Test
     void studioWithoutAvailableFilmsIsNotFound() throws Exception {
         filmsAvailable(false);
-        assertThrows(ResponseStatusException.class, () -> service.get("s1"));
+        assertThrows(ResponseStatusException.class, () -> service.get("s1", null));
         assertThrows(ResponseStatusException.class, () -> service.read("s1"));
+        assertThrows(ResponseStatusException.class,
+                () -> service.useFolder("s1", temp.toString()));
+        assertThrows(ResponseStatusException.class, () -> service.pictureIds("s1"));
         assertThrows(ResponseStatusException.class, () -> service.upload("s1", png(), null, null));
         assertFalse(Files.exists(studios()));
     }

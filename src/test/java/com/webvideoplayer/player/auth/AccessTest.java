@@ -359,6 +359,7 @@ class AccessTest {
                 .replace("{studioId}", side.studio())
                 .replace("{tagId}", side.tag())
                 .replace("{imageId}", "missing")
+                .replace("{pictureId}", "missing")
                 .replace("{id}", route.contains("/photos/") ? side.photos() : side.collection());
         List<String> queries = switch (route) {
             case "/api/v1/collections/thumbnail", "/api/v1/collections/preview", "/api/v1/collections/poster",

@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -493,7 +494,16 @@ public class PersonProfileStorageService {
         }
     }
 
-    private String detectImageExtension(byte[] bytes) {
+    /** The content type of a picture CineBox accepts, judged by its contents. */
+    static Optional<String> pictureType(byte[] bytes) {
+        try {
+            return Optional.of(contentTypeFor(detectImageExtension(bytes)));
+        } catch (ResponseStatusException ex) {
+            return Optional.empty();
+        }
+    }
+
+    private static String detectImageExtension(byte[] bytes) {
         try {
             BufferedImage image = ImageIO.read(
                     new ByteArrayInputStream(bytes));
@@ -563,7 +573,7 @@ public class PersonProfileStorageService {
         }
     }
 
-    private boolean matches(byte[] bytes, byte[] signature) {
+    private static boolean matches(byte[] bytes, byte[] signature) {
         if (bytes.length < signature.length) {
             return false;
         }

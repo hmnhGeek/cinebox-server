@@ -2,7 +2,9 @@ package com.webvideoplayer.player.services.impl;
 
 import com.webvideoplayer.player.dto.StudioDetailsDTO;
 import com.webvideoplayer.player.entities.Studio;
+import com.webvideoplayer.player.entities.StudioBannerPicture;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
+import com.webvideoplayer.player.repositories.StudioBannerPictureRepository;
 import com.webvideoplayer.player.repositories.StudioRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -13,6 +15,11 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -31,10 +38,75 @@ public class StudioBannerService {
     private final MediaItemRepository mediaItemRepository;
     private final CollectionService collectionService;
     private final StudioBannerStorage storage;
+    private final StudioBannerFolder folders;
+    private final StudioBannerPictureRepository pictureRepository;
+
+    public record Position(Integer x, Integer y) {
+    }
+
+    /** With a folder, picks a picture at random, other than the one shown last. */
+    @Transactional(readOnly = true)
+    public StudioDetailsDTO get(String studioId, String after) {
+        return toDTO(requireVisible(studioId), after);
+    }
+
+    @Transactional
+    public StudioDetailsDTO useFolder(String studioId, String folder) {
+        Studio studio = requireVisible(studioId);
+        Path path = requireFolder(folder);
+        if (folders.list(path.toString()).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "That folder has no JPEG, PNG, WebP or GIF pictures up to 15 MB.");
+        }
+        studio.setBannerFolder(path.toString());
+        return toDTO(studio, null);
+    }
+
+    /** Back to the single picture. Saved folder positions are kept. */
+    @Transactional
+    public StudioDetailsDTO stopUsingFolder(String studioId) {
+        Studio studio = requireVisible(studioId);
+        studio.setBannerFolder(null);
+        return toDTO(studio, null);
+    }
 
     @Transactional(readOnly = true)
-    public StudioDetailsDTO get(String studioId) {
-        return toDTO(requireVisible(studioId));
+    public List<String> pictureIds(String studioId) {
+        Studio studio = requireVisible(studioId);
+        return folders.list(studio.getBannerFolder()).stream()
+                .map(file -> pictureId(studio, file))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public StudioBannerFolder.Picture picture(String studioId, String pictureId) {
+        return requirePicture(requireVisible(studioId), pictureId);
+    }
+
+    @Transactional(readOnly = true)
+    public Position picturePosition(String studioId, String pictureId) {
+        Studio studio = requireVisible(studioId);
+        return positionOf(studio, requirePicture(studio, pictureId));
+    }
+
+    @Transactional
+    public Position repositionPicture(
+            String studioId, String pictureId, Integer positionX, Integer positionY) {
+        Studio studio = requireVisible(studioId);
+        requireValidPosition(positionX, positionY);
+        if (positionX == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid banner position");
+        }
+        String hash = requirePicture(studio, pictureId).hash();
+        StudioBannerPicture saved = pictureRepository
+                .findByStudioIdAndContentHash(studio.getId(), hash)
+                .orElseGet(StudioBannerPicture::new);
+        saved.setStudioId(studio.getId());
+        saved.setContentHash(hash);
+        saved.setPositionX(positionX);
+        saved.setPositionY(positionY);
+        pictureRepository.save(saved);
+        return new Position(positionX, positionY);
     }
 
     /** A new picture starts at the given position, or at the default framing. */
@@ -45,7 +117,9 @@ public class StudioBannerService {
         requireValidPosition(positionX, positionY);
         storage.store(owner(studio), file);
         place(studio, positionX, positionY);
-        return toDTO(studio);
+        // A newly uploaded picture is the one to show.
+        studio.setBannerFolder(null);
+        return toDTO(studio, null);
     }
 
     /** Moves the current banner. The stored picture is not touched. */
@@ -57,7 +131,7 @@ public class StudioBannerService {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Banner not found");
         }
         place(studio, positionX, positionY);
-        return toDTO(studio);
+        return toDTO(studio, null);
     }
 
     @Transactional
@@ -65,7 +139,7 @@ public class StudioBannerService {
         Studio studio = requireVisible(studioId);
         storage.remove(owner(studio));
         place(studio, null, null);
-        return toDTO(studio);
+        return toDTO(studio, null);
     }
 
     @Transactional(readOnly = true)
@@ -111,13 +185,70 @@ public class StudioBannerService {
         return id.toString();
     }
 
-    private StudioDetailsDTO toDTO(Studio studio) {
-        boolean hasBanner = storage.exists(owner(studio));
-        return new StudioDetailsDTO(
-                studio.getId(),
-                studio.getName(),
-                hasBanner ? "/api/v1/studios/" + studio.getId() + "/banner" : null,
-                hasBanner ? studio.getBannerPositionX() : null,
-                hasBanner ? studio.getBannerPositionY() : null);
+    private StudioDetailsDTO toDTO(Studio studio, String after) {
+        String base = "/api/v1/studios/" + studio.getId() + "/banner";
+        boolean uploaded = storage.exists(owner(studio));
+        String imageUrl = uploaded ? base : null;
+        Integer imageX = uploaded ? studio.getBannerPositionX() : null;
+        Integer imageY = uploaded ? studio.getBannerPositionY() : null;
+        boolean folderChosen = studio.getBannerFolder() != null;
+
+        // A folder that is away or empty quietly leaves the single picture in place.
+        List<Path> files = new ArrayList<>(folders.list(studio.getBannerFolder()));
+        Collections.shuffle(files);
+        if (files.size() > 1) {
+            files.sort((a, b) -> Boolean.compare(
+                    pictureId(studio, a).equals(after), pictureId(studio, b).equals(after)));
+        }
+        // A few tries, so one broken file does not leave the page without a banner.
+        for (Path file : files.subList(0, Math.min(files.size(), 5))) {
+            var picture = folders.read(file);
+            if (picture.isPresent()) {
+                String id = pictureId(studio, file);
+                Position position = positionOf(studio, picture.get());
+                return new StudioDetailsDTO(studio.getId(), studio.getName(),
+                        base + "/pictures/" + id, position.x(), position.y(), id,
+                        folderChosen, imageUrl, imageX, imageY);
+            }
+        }
+        return new StudioDetailsDTO(studio.getId(), studio.getName(),
+                imageUrl, imageX, imageY, null, folderChosen, imageUrl, imageX, imageY);
+    }
+
+    private Position positionOf(Studio studio, StudioBannerFolder.Picture picture) {
+        return pictureRepository
+                .findByStudioIdAndContentHash(studio.getId(), picture.hash())
+                .map(saved -> new Position(saved.getPositionX(), saved.getPositionY()))
+                .orElse(new Position(null, null));
+    }
+
+    /** An ID that says nothing about the file's name. */
+    private static String pictureId(Studio studio, Path file) {
+        byte[] seed = (studio.getId() + "/" + file.getFileName()).getBytes(StandardCharsets.UTF_8);
+        return UUID.nameUUIDFromBytes(seed).toString();
+    }
+
+    /** The requested ID only ever picks from the folder's own list. */
+    private StudioBannerFolder.Picture requirePicture(Studio studio, String pictureId) {
+        return folders.list(studio.getBannerFolder()).stream()
+                .filter(file -> pictureId(studio, file).equals(pictureId))
+                .findFirst()
+                .flatMap(folders::read)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Picture not found"));
+    }
+
+    private static Path requireFolder(String folder) {
+        try {
+            if (folder != null && !folder.isBlank()) {
+                Path path = Path.of(folder.trim());
+                if (path.isAbsolute() && Files.isDirectory(path)) {
+                    return path.normalize();
+                }
+            }
+        } catch (InvalidPathException ex) {
+            // Answered like a folder that does not exist.
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "That folder cannot be opened");
     }
 }

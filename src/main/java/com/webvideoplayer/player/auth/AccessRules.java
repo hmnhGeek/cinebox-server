@@ -135,6 +135,12 @@ public final class AccessRules {
         member("GET /api/v1/studios/{studioId}/banner");
         admin("PUT /api/v1/studios/{studioId}/banner");
         admin("PUT /api/v1/studios/{studioId}/banner/position");
+        admin("PUT /api/v1/studios/{studioId}/banner/folder");
+        admin("DELETE /api/v1/studios/{studioId}/banner/folder");
+        admin("GET /api/v1/studios/{studioId}/banner/pictures");
+        member("GET /api/v1/studios/{studioId}/banner/pictures/{pictureId}");
+        admin("GET /api/v1/studios/{studioId}/banner/pictures/{pictureId}/position");
+        admin("PUT /api/v1/studios/{studioId}/banner/pictures/{pictureId}/position");
         admin("DELETE /api/v1/studios/{studioId}/banner");
 
         // People
