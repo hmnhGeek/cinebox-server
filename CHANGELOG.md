@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- A studio banner can be repositioned: `PUT /api/v1/studios/{id}/banner/position`, and optional `positionX` and `positionY` when uploading. The stored picture is not changed. Two optional columns are added to studios.
+
 ## 2.1.0 - 2026-12-24
 
 Release of CineBox 2.1.0: Videos collections, backup and restore, and bulk tagging.

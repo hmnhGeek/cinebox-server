@@ -25,8 +25,18 @@ public class StudioBannerController {
     @PutMapping(value = "/banner", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public StudioDetailsDTO uploadBanner(
             @PathVariable String studioId,
-            @RequestParam("file") MultipartFile file) {
-        return studioBannerService.upload(studioId, file);
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(required = false) Integer positionX,
+            @RequestParam(required = false) Integer positionY) {
+        return studioBannerService.upload(studioId, file, positionX, positionY);
+    }
+
+    @PutMapping("/banner/position")
+    public StudioDetailsDTO repositionBanner(
+            @PathVariable String studioId,
+            @RequestParam Integer positionX,
+            @RequestParam Integer positionY) {
+        return studioBannerService.reposition(studioId, positionX, positionY);
     }
 
     @DeleteMapping("/banner")

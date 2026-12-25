@@ -37,17 +37,34 @@ public class StudioBannerService {
         return toDTO(requireVisible(studioId));
     }
 
-    @Transactional(readOnly = true)
-    public StudioDetailsDTO upload(String studioId, MultipartFile file) {
+    /** A new picture starts at the given position, or at the default framing. */
+    @Transactional
+    public StudioDetailsDTO upload(
+            String studioId, MultipartFile file, Integer positionX, Integer positionY) {
         Studio studio = requireVisible(studioId);
+        requireValidPosition(positionX, positionY);
         storage.store(owner(studio), file);
+        place(studio, positionX, positionY);
         return toDTO(studio);
     }
 
-    @Transactional(readOnly = true)
+    /** Moves the current banner. The stored picture is not touched. */
+    @Transactional
+    public StudioDetailsDTO reposition(String studioId, Integer positionX, Integer positionY) {
+        Studio studio = requireVisible(studioId);
+        requireValidPosition(positionX, positionY);
+        if (!storage.exists(owner(studio))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Banner not found");
+        }
+        place(studio, positionX, positionY);
+        return toDTO(studio);
+    }
+
+    @Transactional
     public StudioDetailsDTO remove(String studioId) {
         Studio studio = requireVisible(studioId);
         storage.remove(owner(studio));
+        place(studio, null, null);
         return toDTO(studio);
     }
 
@@ -67,6 +84,22 @@ public class StudioBannerService {
                         HttpStatus.NOT_FOUND, "Studio not found"));
     }
 
+    private void place(Studio studio, Integer positionX, Integer positionY) {
+        studio.setBannerPositionX(positionX);
+        studio.setBannerPositionY(positionY);
+    }
+
+    /** Both values or neither, each between 0 and 100. */
+    private static void requireValidPosition(Integer x, Integer y) {
+        boolean unset = x == null && y == null;
+        boolean inRange = x != null && y != null
+                && x >= 0 && x <= 100 && y >= 0 && y <= 100;
+        if (!unset && !inRange) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Invalid banner position");
+        }
+    }
+
     /**
      * The folder name for a studio: always the same for that studio, and
      * shaped like the random IDs that actor folders have.
@@ -79,11 +112,12 @@ public class StudioBannerService {
     }
 
     private StudioDetailsDTO toDTO(Studio studio) {
+        boolean hasBanner = storage.exists(owner(studio));
         return new StudioDetailsDTO(
                 studio.getId(),
                 studio.getName(),
-                storage.exists(owner(studio))
-                        ? "/api/v1/studios/" + studio.getId() + "/banner"
-                        : null);
+                hasBanner ? "/api/v1/studios/" + studio.getId() + "/banner" : null,
+                hasBanner ? studio.getBannerPositionX() : null,
+                hasBanner ? studio.getBannerPositionY() : null);
     }
 }

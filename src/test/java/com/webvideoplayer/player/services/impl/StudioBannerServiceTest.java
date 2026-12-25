@@ -79,7 +79,7 @@ class StudioBannerServiceTest {
         filmsAvailable(true);
         assertNull(service.get("s1").bannerUrl());
 
-        assertEquals("/api/v1/studios/s1/banner", service.upload("s1", png()).bannerUrl());
+        assertEquals("/api/v1/studios/s1/banner", service.upload("s1", png(), null, null).bannerUrl());
         assertEquals("image/png", service.read("s1").contentType());
 
         // On disk: its own folder, an opaque ID inside, nothing in the actor storage.
@@ -94,11 +94,32 @@ class StudioBannerServiceTest {
     }
 
     @Test
+    void positionIsSavedAndResetWithThePicture() throws Exception {
+        filmsAvailable(true);
+        assertThrows(ResponseStatusException.class, () -> service.reposition("s1", 10, 20));
+
+        service.upload("s1", png(), 10, 20);
+        assertEquals(20, service.get("s1").bannerPositionY());
+
+        byte[] stored = Files.readAllBytes(onlyFolder(studios()).resolve("hero.cbx"));
+        assertEquals(80, service.reposition("s1", 80, 0).bannerPositionX());
+        assertArrayEquals(stored, Files.readAllBytes(onlyFolder(studios()).resolve("hero.cbx")));
+
+        assertThrows(ResponseStatusException.class, () -> service.reposition("s1", 101, 0));
+        assertThrows(ResponseStatusException.class, () -> service.reposition("s1", 5, null));
+
+        assertNull(service.upload("s1", png(), null, null).bannerPositionX());
+        service.reposition("s1", 1, 2);
+        service.remove("s1");
+        assertNull(service.upload("s1", png(), null, null).bannerPositionY());
+    }
+
+    @Test
     void studioWithoutAvailableFilmsIsNotFound() throws Exception {
         filmsAvailable(false);
         assertThrows(ResponseStatusException.class, () -> service.get("s1"));
         assertThrows(ResponseStatusException.class, () -> service.read("s1"));
-        assertThrows(ResponseStatusException.class, () -> service.upload("s1", png()));
+        assertThrows(ResponseStatusException.class, () -> service.upload("s1", png(), null, null));
         assertFalse(Files.exists(studios()));
     }
 
@@ -108,7 +129,7 @@ class StudioBannerServiceTest {
         Files.createDirectory(root.resolve("actor-1"));
         Files.writeString(root.resolve("actor-1/profile.cbx"), "x");
 
-        assertThrows(ResponseStatusException.class, () -> service.upload("s1", png()));
+        assertThrows(ResponseStatusException.class, () -> service.upload("s1", png(), null, null));
         assertFalse(Files.exists(temp.resolve("keys").resolve("k.key")));
     }
 }
