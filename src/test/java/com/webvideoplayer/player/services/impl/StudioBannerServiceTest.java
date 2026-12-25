@@ -191,33 +191,24 @@ class StudioBannerServiceTest {
     }
 
     @Test
-    void thumbnailIsSteadyAndSkipsLeftOutPictures() throws Exception {
+    void thumbnailIsItsOwnEncryptedPicture() throws Exception {
         filmsAvailable(true);
-        Studio studio = new Studio();
-        studio.setId("s1");
-        assertNull(service.thumbnail(studio));
-
         service.upload("s1", png(), null, null);
-        assertEquals("/api/v1/studios/s1/banner", service.thumbnail(studio).url());
+        assertNull(service.get("s1", null).thumbnailUrl());
 
-        Path folder = pictureFolder();
-        service.useFolder("s1", folder.toString());
-        studio.setBannerFolder(folder.toString());
-        List<String> ids = service.pictureIds("s1");
-        assertTrue(service.thumbnail(studio).url().endsWith(ids.get(1)));
+        assertEquals("/api/v1/studios/s1/thumbnail",
+                service.uploadThumbnail("s1", png()).thumbnailUrl());
+        assertEquals("image/png", service.readThumbnail("s1").contentType());
+        try (var files = Files.walk(studios())) {
+            assertEquals(2, files.filter(file -> file.toString().endsWith(".cbx")).count());
+        }
 
-        service.excludePicture("s1", ids.get(1), true);
-        assertTrue(service.thumbnail(studio).url().endsWith(ids.get(2)));
-        service.excludePicture("s1", ids.get(2), true);
-        assertEquals("/api/v1/studios/s1/banner", service.thumbnail(studio).url());
-
-        // A chosen picture is used even when left out, and keeps the choice when renamed.
-        assertTrue(service.useAsThumbnail("s1", ids.get(2), true).thumbnail());
-        studio.setBannerThumbnailHash(new StudioBannerFolder()
-                .hashOf(folder.resolve("two.png")).orElseThrow());
-        assertTrue(service.thumbnail(studio).url().endsWith(ids.get(2)));
-        Files.move(folder.resolve("two.png"), folder.resolve("zzz.png"));
-        assertTrue(service.thumbnail(studio).url().endsWith(service.pictureIds("s1").get(2)));
+        // Removing the banner leaves it, and removing it leaves the banner.
+        assertNotNull(service.remove("s1").thumbnailUrl());
+        service.upload("s1", png(), null, null);
+        assertNull(service.removeThumbnail("s1").thumbnailUrl());
+        assertEquals("image/png", service.read("s1").contentType());
+        assertThrows(ResponseStatusException.class, () -> service.readThumbnail("s1"));
     }
 
     @Test

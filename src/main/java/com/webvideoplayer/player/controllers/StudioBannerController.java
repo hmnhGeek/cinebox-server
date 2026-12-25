@@ -71,14 +71,6 @@ public class StudioBannerController {
         return studioBannerService.excludePicture(studioId, pictureId, excluded);
     }
 
-    @PutMapping("/banner/pictures/{pictureId}/thumbnail")
-    public StudioBannerService.Position useAsThumbnail(
-            @PathVariable String studioId,
-            @PathVariable String pictureId,
-            @RequestParam boolean chosen) {
-        return studioBannerService.useAsThumbnail(studioId, pictureId, chosen);
-    }
-
     @PutMapping("/banner/pictures/{pictureId}/position")
     public StudioBannerService.Position repositionPicture(
             @PathVariable String studioId,
@@ -108,6 +100,25 @@ public class StudioBannerController {
     @DeleteMapping("/banner")
     public StudioDetailsDTO removeBanner(@PathVariable String studioId) {
         return studioBannerService.remove(studioId);
+    }
+
+    @PutMapping(value = "/thumbnail", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public StudioDetailsDTO uploadThumbnail(
+            @PathVariable String studioId,
+            @RequestParam("file") MultipartFile file) {
+        return studioBannerService.uploadThumbnail(studioId, file);
+    }
+
+    @DeleteMapping("/thumbnail")
+    public StudioDetailsDTO removeThumbnail(@PathVariable String studioId) {
+        return studioBannerService.removeThumbnail(studioId);
+    }
+
+    @GetMapping("/thumbnail")
+    public ResponseEntity<byte[]> getThumbnail(@PathVariable String studioId) {
+        ProfileImageCipher.Decrypted image = studioBannerService.readThumbnail(studioId);
+
+        return inline(image.contentType(), image.bytes());
     }
 
     @GetMapping("/banner")

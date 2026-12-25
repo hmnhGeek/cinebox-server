@@ -182,12 +182,10 @@ public class SearchService {
     }
 
     private StudioSuggestion toStudioSuggestion(Studio studio) {
-        StudioBannerService.Thumbnail banner = studioBannerService.thumbnail(studio);
-
-        return banner == null
-                ? new StudioSuggestion(studio.getId(), studio.getName(), null, null, null)
-                : new StudioSuggestion(studio.getId(), studio.getName(),
-                        banner.url(), banner.x(), banner.y());
+        return new StudioSuggestion(
+                studio.getId(),
+                studio.getName(),
+                studioBannerService.thumbnailUrl(studio));
     }
 
     private SearchSuggestionItem toSuggestion(

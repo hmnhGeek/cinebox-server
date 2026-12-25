@@ -44,7 +44,4 @@ public class Studio {
     @Column(name = "banner_folder", length = 1024)
     private String bannerFolder;
 
-    /** The folder picture chosen for search, known by its content so a rename keeps it. */
-    @Column(name = "banner_thumbnail_hash")
-    private String bannerThumbnailHash;
 }

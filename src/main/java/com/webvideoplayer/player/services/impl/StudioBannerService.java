@@ -42,57 +42,33 @@ public class StudioBannerService {
     private final StudioBannerPictureRepository pictureRepository;
 
     /** A null position means the default framing. */
-    public record Position(Integer x, Integer y, boolean excluded, boolean thumbnail) {
+    public record Position(Integer x, Integer y, boolean excluded) {
     }
 
-    /** A banner to show in a small space. */
-    public record Thumbnail(String url, Integer x, Integer y) {
-    }
-
-    /**
-     * The studio's banner for a list, or null. Unlike the page it does not take
-     * turns: a folder gives the picture chosen for this, or else its first one
-     * that is not left out.
-     * The caller has already checked that the studio may be seen.
-     */
-    @Transactional(readOnly = true)
-    public Thumbnail thumbnail(Studio studio) {
-        String base = "/api/v1/studios/" + studio.getId() + "/banner";
-        List<Path> files = folders.list(studio.getBannerFolder());
-        if (studio.getBannerThumbnailHash() != null) {
-            for (Path file : files) {
-                if (folders.hashOf(file).map(hash -> isThumbnail(studio, hash)).orElse(false)) {
-                    var saved = pictureRepository.findByStudioIdAndContentHash(
-                            studio.getId(), studio.getBannerThumbnailHash());
-                    return new Thumbnail(base + "/pictures/" + pictureId(studio, file),
-                            saved.map(StudioBannerPicture::getPositionX).orElse(null),
-                            saved.map(StudioBannerPicture::getPositionY).orElse(null));
-                }
-            }
-        }
-        int broken = 0;
-        for (Path file : files) {
-            var hash = folders.hashOf(file);
-            if (hash.isEmpty() || folders.read(file).isEmpty()) {
-                if (++broken >= 5) {
-                    break;
-                }
-                continue;
-            }
-            var saved = pictureRepository
-                    .findByStudioIdAndContentHash(studio.getId(), hash.get())
-                    .orElse(null);
-            if (saved == null) {
-                return new Thumbnail(base + "/pictures/" + pictureId(studio, file), null, null);
-            }
-            if (!Boolean.TRUE.equals(saved.getExcluded())) {
-                return new Thumbnail(base + "/pictures/" + pictureId(studio, file),
-                        saved.getPositionX(), saved.getPositionY());
-            }
-        }
-        return storage.exists(owner(studio))
-                ? new Thumbnail(base, studio.getBannerPositionX(), studio.getBannerPositionY())
+    /** The picture uploaded for search results, or null. It is not one of the banners. */
+    public String thumbnailUrl(Studio studio) {
+        return storage.exists(thumbnailOwner(studio))
+                ? "/api/v1/studios/" + studio.getId() + "/thumbnail"
                 : null;
+    }
+
+    @Transactional
+    public StudioDetailsDTO uploadThumbnail(String studioId, MultipartFile file) {
+        Studio studio = requireVisible(studioId);
+        storage.store(thumbnailOwner(studio), file);
+        return toDTO(studio, null);
+    }
+
+    @Transactional
+    public StudioDetailsDTO removeThumbnail(String studioId) {
+        Studio studio = requireVisible(studioId);
+        storage.remove(thumbnailOwner(studio));
+        return toDTO(studio, null);
+    }
+
+    @Transactional(readOnly = true)
+    public ProfileImageCipher.Decrypted readThumbnail(String studioId) {
+        return storage.read(thumbnailOwner(requireVisible(studioId)));
     }
 
     /** With a folder, picks a picture at random, other than the one shown last. */
@@ -152,8 +128,7 @@ public class StudioBannerService {
         saved.setPositionX(positionX);
         saved.setPositionY(positionY);
         pictureRepository.save(saved);
-        return new Position(positionX, positionY, Boolean.TRUE.equals(saved.getExcluded()),
-                isThumbnail(studio, saved.getContentHash()));
+        return new Position(positionX, positionY, Boolean.TRUE.equals(saved.getExcluded()));
     }
 
     /** Leaves a picture out of the banner, or puts it back. The file stays. */
@@ -165,26 +140,6 @@ public class StudioBannerService {
         saved.setExcluded(excluded);
         pictureRepository.save(saved);
         return positionOf(studio, picture);
-    }
-
-    /**
-     * Shows this folder picture in search, or goes back to the usual choice.
-     * It may be one that is left out of the backdrops.
-     */
-    @Transactional
-    public Position useAsThumbnail(String studioId, String pictureId, boolean chosen) {
-        Studio studio = requireVisible(studioId);
-        StudioBannerFolder.Picture picture = requirePicture(studio, pictureId);
-        if (chosen) {
-            studio.setBannerThumbnailHash(picture.hash());
-        } else if (isThumbnail(studio, picture.hash())) {
-            studio.setBannerThumbnailHash(null);
-        }
-        return positionOf(studio, picture);
-    }
-
-    private static boolean isThumbnail(Studio studio, String hash) {
-        return hash.equals(studio.getBannerThumbnailHash());
     }
 
     private StudioBannerPicture settingsFor(Studio studio, StudioBannerFolder.Picture picture) {
@@ -270,7 +225,15 @@ public class StudioBannerService {
      * shaped like the random IDs that actor folders have.
      */
     static String owner(Studio studio) {
-        byte[] seed = ("studio:" + studio.getId()).getBytes(StandardCharsets.UTF_8);
+        return opaqueId("studio:" + studio.getId());
+    }
+
+    private static String thumbnailOwner(Studio studio) {
+        return opaqueId("studio-thumbnail:" + studio.getId());
+    }
+
+    private static String opaqueId(String name) {
+        byte[] seed = name.getBytes(StandardCharsets.UTF_8);
         StringBuilder id = new StringBuilder(UUID.nameUUIDFromBytes(seed).toString());
         id.setCharAt(14, '4');
         return id.toString();
@@ -313,20 +276,20 @@ public class StudioBannerService {
                 Position position = positionOf(studio, picture.get());
                 return new StudioDetailsDTO(studio.getId(), studio.getName(),
                         base + "/pictures/" + id, position.x(), position.y(), id,
-                        folderChosen, imageUrl, imageX, imageY);
+                        folderChosen, imageUrl, imageX, imageY, thumbnailUrl(studio));
             }
         }
         return new StudioDetailsDTO(studio.getId(), studio.getName(),
-                imageUrl, imageX, imageY, null, folderChosen, imageUrl, imageX, imageY);
+                imageUrl, imageX, imageY, null, folderChosen, imageUrl, imageX, imageY,
+                thumbnailUrl(studio));
     }
 
     private Position positionOf(Studio studio, StudioBannerFolder.Picture picture) {
         return pictureRepository
                 .findByStudioIdAndContentHash(studio.getId(), picture.hash())
                 .map(saved -> new Position(saved.getPositionX(), saved.getPositionY(),
-                        Boolean.TRUE.equals(saved.getExcluded()),
-                        isThumbnail(studio, picture.hash())))
-                .orElse(new Position(null, null, false, isThumbnail(studio, picture.hash())));
+                        Boolean.TRUE.equals(saved.getExcluded())))
+                .orElse(new Position(null, null, false));
     }
 
     /** An ID that says nothing about the file's name. */

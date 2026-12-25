@@ -1,11 +1,9 @@
 package com.webvideoplayer.player.dto;
 
-/** A null image means the studio has no banner; a null position, the default framing. */
+/** A null image means no thumbnail was uploaded for the studio. */
 public record StudioSuggestion(
         String id,
         String name,
-        String imageUrl,
-        Integer imagePositionX,
-        Integer imagePositionY
+        String imageUrl
 ) {
 }

@@ -16,5 +16,7 @@ public record StudioDetailsDTO(
         boolean folderChosen,
         String imageUrl,
         Integer imagePositionX,
-        Integer imagePositionY) {
+        Integer imagePositionY,
+        String thumbnailUrl
+) {
 }
