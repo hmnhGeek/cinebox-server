@@ -4,6 +4,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 2.3.0 - 2026-12-26
+
 ### Added
 - `GET /api/v1/playback/watched` returns the ids of the titles the signed-in account has watched.
 - Playlists: each account can make named lists of films and videos, under `/api/v1/playlists`. Two new tables, `playlists` and `playlist_items`; no file is ever changed. A playlist may have a description of up to 500 characters. A playlist whose titles are all unavailable to the viewer is not listed or opened until one is available again.
