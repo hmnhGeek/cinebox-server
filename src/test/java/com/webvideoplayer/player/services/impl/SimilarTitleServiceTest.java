@@ -4,6 +4,7 @@ import com.webvideoplayer.player.dto.GenreDTO;
 import com.webvideoplayer.player.dto.PersonDTO;
 import com.webvideoplayer.player.dto.SimilarTitleDTO;
 import com.webvideoplayer.player.dto.StudioDTO;
+import com.webvideoplayer.player.dto.TagDTO;
 import com.webvideoplayer.player.dto.VideoMetadata;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.entities.MediaItem;
@@ -50,23 +51,33 @@ class SimilarTitleServiceTest {
                     .directors(item.getId().equals("this") ? List.of(new PersonDTO("d", "D")) : List.of())
                     .genres(item.getId().equals("this") ? List.of(new GenreDTO("g", "G")) : List.of())
                     .studios(item.getId().equals("this") ? List.of(new StudioDTO("s", "S")) : List.of())
+                    .tags(item.getId().equals("this") ? tags() : List.of())
                     .build()).toList();
         });
     }
 
     @Test
-    void ranksBySharedPartsAndLeavesOutItselfAndAStudioAlone() {
+    void ranksTagsThenGenreThenStudioAndLeavesOutADirectorAlone() {
         MediaItem self = film("this", "This", "films");
-        MediaItem both = film("both", "Zebra", "films");
-        MediaItem genre = film("genre", "Apple", "films");
-        MediaItem studio = film("studio", "Studio only", "films");
+        MediaItem tagged = film("tagged", "Tagged", "films");
+        MediaItem genre = film("genre", "Genre", "films");
+        MediaItem studio = film("studio", "Studio", "films");
+        MediaItem director = film("director", "Director", "films");
         when(items.findById("this")).thenReturn(Optional.of(self));
-        when(items.findVideosByDirector(eq("d"), anyList(), any())).thenReturn(page(self, both));
-        when(items.findVideosByGenre(eq("g"), anyList(), any())).thenReturn(page(self, both, genre));
+        when(items.findVideosByTag(eq("t1"), anyList(), any())).thenReturn(page(self, tagged));
+        when(items.findVideosByGenre(eq("g"), anyList(), any())).thenReturn(page(self, genre));
         when(items.findVideosByStudio(eq("s"), anyList(), any())).thenReturn(page(self, studio));
+        when(items.findVideosByDirector(eq("d"), anyList(), any())).thenReturn(page(self, director));
+        when(items.findVideosByTag(eq("t2"), anyList(), any())).thenReturn(page(self));
 
-        assertEquals(List.of("both", "genre"),
+        assertEquals(List.of("tagged", "genre", "studio"),
                 service.similarTo("this").stream().map(SimilarTitleDTO::id).toList());
+    }
+
+    @Test
+    void rarerTagsWeighMore() {
+        assertEquals(List.of(5, 4, 3, 2, 1), Arrays.stream(new long[]{2, 6, 12, 25, 26})
+                .mapToObj(SimilarTitleService::tagWeight).toList());
     }
 
     @Test
@@ -83,6 +94,10 @@ class SimilarTitleServiceTest {
         when(items.findById("clip")).thenReturn(Optional.of(clip));
 
         assertTrue(service.similarTo("clip").isEmpty());
+    }
+
+    private static List<TagDTO> tags() {
+        return List.of(new TagDTO("t1", "T1"), new TagDTO("t2", "T2"));
     }
 
     private static Collection collection(String id, CollectionType type) {

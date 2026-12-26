@@ -18,8 +18,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Films like a given one, worked out from what the catalogue already knows: director, tags,
- * cast, genres and studio. Limited to the film collections the viewer may see. No AI, nothing
+ * Films like a given one, worked out from what the catalogue already knows. In order of
+ * weight: tags, genres, cast, studio, director. Limited to the film collections the viewer may see. No AI, nothing
  * is written.
  */
 @Service
@@ -31,13 +31,15 @@ public class SimilarTitleService {
     private static final int PER_FACET = 500;
     private static final int ACTORS = 5;
 
-    private static final int DIRECTOR = 4;
-    private static final int TAG = 3;
-    private static final int ACTOR = 2;
-    private static final int GENRE = 2;
-    private static final int STUDIO = 1;
+    private static final int GENRE = 4;
+    private static final int ACTOR = 3;
+    private static final int STUDIO = 2;
+    private static final int DIRECTOR = 1;
 
-    /** A shared studio alone is not enough to call two films alike. */
+    /** All shared tags together count for no more than this, however many there are. */
+    private static final int TAGS_AT_MOST = 15;
+
+    /** A shared director, or one very common tag, is not enough on its own. */
     private static final int MINIMUM = 2;
 
     private final CollectionService collectionService;
@@ -63,16 +65,22 @@ public class SimilarTitleService {
         Map<String, Match> matches = new HashMap<>();
         Pageable page = PageRequest.of(0, PER_FACET);
 
-        orEmpty(film.getDirectors()).forEach(director -> add(matches, DIRECTOR,
-                mediaItemRepository.findVideosByDirector(director.getId(), collectionIds, page)));
-        orEmpty(film.getTags()).forEach(tag -> add(matches, TAG,
-                mediaItemRepository.findVideosByTag(tag.getId(), collectionIds, page)));
-        orEmpty(film.getActors()).stream().limit(ACTORS).forEach(actor -> add(matches, ACTOR,
-                mediaItemRepository.findVideosByActor(actor.getId(), collectionIds, page)));
+        Map<String, Match> tagMatches = new HashMap<>();
+        orEmpty(film.getTags()).forEach(tag -> {
+            Page<MediaItem> tagged = mediaItemRepository.findVideosByTag(tag.getId(), collectionIds, page);
+            add(tagMatches, tagWeight(tagged.getTotalElements()), tagged);
+        });
+        tagMatches.forEach((id, match) -> matches.put(id,
+                new Match(match.item(), Math.min(match.score(), TAGS_AT_MOST))));
+
         orEmpty(film.getGenres()).forEach(genre -> add(matches, GENRE,
                 mediaItemRepository.findVideosByGenre(genre.getId(), collectionIds, page)));
+        orEmpty(film.getActors()).stream().limit(ACTORS).forEach(actor -> add(matches, ACTOR,
+                mediaItemRepository.findVideosByActor(actor.getId(), collectionIds, page)));
         orEmpty(film.getStudios()).forEach(studio -> add(matches, STUDIO,
                 mediaItemRepository.findVideosByStudio(studio.getId(), collectionIds, page)));
+        orEmpty(film.getDirectors()).forEach(director -> add(matches, DIRECTOR,
+                mediaItemRepository.findVideosByDirector(director.getId(), collectionIds, page)));
 
         matches.remove(mediaItemId);
 
@@ -91,6 +99,15 @@ public class SimilarTitleService {
                 .map(video -> new SimilarTitleDTO(
                         video.getId(), video.getCollectionId(), video.getTitle(), video.getYear()))
                 .toList();
+    }
+
+    /** A rare tag says more about a film than one that half the library carries. */
+    static int tagWeight(long filmsWithTag) {
+        if (filmsWithTag <= 3) return 5;
+        if (filmsWithTag <= 6) return 4;
+        if (filmsWithTag <= 12) return 3;
+        if (filmsWithTag <= 25) return 2;
+        return 1;
     }
 
     private static void add(Map<String, Match> matches, int weight, Page<MediaItem> items) {
