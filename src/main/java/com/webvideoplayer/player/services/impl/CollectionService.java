@@ -14,6 +14,7 @@ import com.webvideoplayer.player.entities.MediaMetadata;
 import com.webvideoplayer.player.entities.MediaTechnicalInfo;
 import com.webvideoplayer.player.repositories.CollectionRepository;
 import com.webvideoplayer.player.repositories.FavoriteRepository;
+import com.webvideoplayer.player.repositories.PlaylistItemRepository;
 import com.webvideoplayer.player.repositories.MediaItemNfoStatusRepository;
 import com.webvideoplayer.player.repositories.MediaItemPersonRepository;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
@@ -71,6 +72,7 @@ public class CollectionService {
     private final CollectionGrantRepository collectionGrantRepository;
     private final CurrentUser currentUser;
     private final FavoriteRepository favoriteRepository;
+    private final PlaylistItemRepository playlistItemRepository;
     private final MediaItemNfoStatusRepository mediaItemNfoStatusRepository;
     private final VideoThumbnailService videoThumbnails;
 
@@ -155,6 +157,7 @@ public class CollectionService {
             playbackProgressRepository.deleteByMediaItem_Id(itemId);
             watchProgressRepository.deleteByMediaItem_Id(itemId);
             favoriteRepository.deleteByMediaItem_Id(itemId);
+            playlistItemRepository.deleteByMediaItem_Id(itemId);
             mediaItemPersonRepository.deleteByMediaItem_Id(itemId);
             mediaItemTagRepository.deleteByMediaItem_Id(itemId);
             mediaTechnicalInfoRepository.deleteByMediaItem_Id(itemId);

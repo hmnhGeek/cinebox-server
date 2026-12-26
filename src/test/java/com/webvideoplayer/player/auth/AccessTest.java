@@ -314,6 +314,13 @@ class AccessTest {
         assertEquals(200, call("PUT", "/api/v1/playback/media-items/" + hidden.item() + "/progress", admin,
                 "{\"positionSeconds\":900,\"durationSeconds\":6000}").statusCode());
 
+        adminPlaylist = id(call("POST", "/api/v1/playlists", admin, "{\"name\":\"Private list\"}").body());
+        assertEquals(204, call("PUT", "/api/v1/playlists/" + adminPlaylist + "/media-items/" + hidden.item(),
+                admin, null).statusCode());
+        assertEquals(404, get("/api/v1/playlists/" + adminPlaylist, member).statusCode());
+        assertEquals(404, call("DELETE", "/api/v1/playlists/" + adminPlaylist, member, null).statusCode());
+        assertEquals("[]", get("/api/v1/playlists", member).body());
+
         List<String> leaks = new ArrayList<>();
         for (Map.Entry<String, AccessRules.Rule> entry : AccessRules.all().entrySet()) {
             if (!entry.getKey().startsWith("GET ") || entry.getValue().level() != AccessRules.Level.MEMBER) {
@@ -362,6 +369,9 @@ class AccessTest {
         assertTrue(get("/api/v1/discovery/explore", admin).body().contains(SECRET + " Studio"));
     }
 
+    /** A playlist of the administrator's, which a member must not be able to read. */
+    private static String adminPlaylist;
+
     private static List<String> requests(String route, Side side) {
         String path = route
                 .replace("{collectionId}", side.collection())
@@ -371,6 +381,7 @@ class AccessTest {
                 .replace("{studioId}", side.studio())
                 .replace("{tagId}", side.tag())
                 .replace("{imageId}", "missing")
+                .replace("{playlistId}", adminPlaylist)
                 .replace("{pictureId}", "missing")
                 .replace("{id}", route.contains("/photos/") ? side.photos() : side.collection());
         List<String> queries = switch (route) {

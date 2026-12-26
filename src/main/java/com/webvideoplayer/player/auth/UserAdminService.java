@@ -2,6 +2,8 @@ package com.webvideoplayer.player.auth;
 
 import com.webvideoplayer.player.repositories.FavoriteRepository;
 import com.webvideoplayer.player.repositories.PhotoFavoriteRepository;
+import com.webvideoplayer.player.repositories.PlaylistItemRepository;
+import com.webvideoplayer.player.repositories.PlaylistRepository;
 import com.webvideoplayer.player.repositories.WatchProgressRepository;
 import lombok.RequiredArgsConstructor;
 import com.webvideoplayer.player.services.impl.ProfileImageCipher;
@@ -31,6 +33,8 @@ public class UserAdminService {
     private final WatchProgressRepository progress;
     private final FavoriteRepository favorites;
     private final PhotoFavoriteRepository photoFavorites;
+    private final PlaylistRepository playlists;
+    private final PlaylistItemRepository playlistItems;
     private final Accounts accounts;
 
     public record Account(String id, String username, String displayName, Role role, boolean enabled,
@@ -132,6 +136,8 @@ public class UserAdminService {
         progress.deleteByOwnerId(id);
         favorites.deleteByOwnerId(id);
         photoFavorites.deleteByOwnerId(id);
+        playlistItems.deleteItemsOfOwner(id);
+        playlists.deleteByOwnerId(id);
         users.delete(user);
         try {
             avatars.remove(id);
