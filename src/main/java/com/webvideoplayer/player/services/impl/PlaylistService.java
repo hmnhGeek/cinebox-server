@@ -24,13 +24,15 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Playlists: each account's own named lists of films and videos.
  *
  * <p>Only database rows are stored; movie files and folders are never touched. Entries whose
  * collection is unavailable or no longer shared with the viewer are left out of what is shown but
- * stay in the playlist, so they return when the collection does.
+ * stay in the playlist, so they return when the collection does. A playlist with titles of which
+ * none can be shown is treated as not existing until one can be: even its name stays unseen.
  */
 @Service
 @RequiredArgsConstructor
@@ -54,14 +56,18 @@ public class PlaylistService {
     public List<PlaylistSummaryDTO> list() {
         Set<String> available = available();
         return playlists.findByOwnerIdOrderByCreatedAtDesc(currentUser.id()).stream()
-                .map(playlist -> summary(playlist, visible(playlist.getId(), available)))
+                .flatMap(playlist -> {
+                    List<MediaItem> all = items(playlist.getId());
+                    List<MediaItem> shown = only(all, available);
+                    return hidden(all, shown) ? Stream.empty() : Stream.of(summary(playlist, shown));
+                })
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public PlaylistDTO get(String playlistId) {
         Playlist playlist = own(playlistId);
-        List<MediaItem> items = visible(playlistId, available());
+        List<MediaItem> items = only(items(playlistId), available());
 
         Map<String, MediaMetadata> details = mediaMetadata
                 .findAllByMediaItem_IdIn(items.stream().map(MediaItem::getId).toList())
@@ -92,7 +98,7 @@ public class PlaylistService {
         Playlist playlist = own(playlistId);
         playlist.setName(cleaned(name));
         playlist.setDescription(cleanedDescription(description));
-        return summary(playlist, visible(playlistId, available()));
+        return summary(playlist, only(items(playlistId), available()));
     }
 
     public void delete(String playlistId) {
@@ -127,9 +133,13 @@ public class PlaylistService {
         entries.deleteByPlaylist_IdAndMediaItem_Id(playlistId, mediaItemId);
     }
 
-    /** Someone else's playlist looks exactly like one that does not exist. */
+    /** Someone else's playlist, or a hidden one, looks exactly like one that does not exist. */
     private Playlist own(String playlistId) {
         return playlists.findByIdAndOwnerId(playlistId, currentUser.id())
+                .filter(playlist -> {
+                    List<MediaItem> all = items(playlistId);
+                    return !hidden(all, only(all, available()));
+                })
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "Playlist not found."));
     }
@@ -138,11 +148,21 @@ public class PlaylistService {
         return new HashSet<>(collectionService.getAvailableCollectionIds());
     }
 
-    private List<MediaItem> visible(String playlistId, Set<String> available) {
+    private List<MediaItem> items(String playlistId) {
         return entries.findByPlaylist_IdOrderByAddedAtAsc(playlistId).stream()
                 .map(PlaylistItem::getMediaItem)
+                .toList();
+    }
+
+    private static List<MediaItem> only(List<MediaItem> items, Set<String> available) {
+        return items.stream()
                 .filter(item -> available.contains(item.getCollection().getId()))
                 .toList();
+    }
+
+    /** It has titles and none may be shown. An empty playlist is never hidden. */
+    private static boolean hidden(List<MediaItem> all, List<MediaItem> shown) {
+        return !all.isEmpty() && shown.isEmpty();
     }
 
     private static PlaylistSummaryDTO summary(Playlist playlist, List<MediaItem> items) {
