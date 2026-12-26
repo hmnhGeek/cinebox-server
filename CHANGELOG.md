@@ -5,7 +5,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
-- Playlists: each account can make named lists of films and videos, under `/api/v1/playlists`. Two new tables, `playlists` and `playlist_items`; no file is ever changed.
+- Playlists: each account can make named lists of films and videos, under `/api/v1/playlists`. Two new tables, `playlists` and `playlist_items`; no file is ever changed. A playlist may have a description of up to 300 characters.
 - `GET /api/v1/discovery/media-items/{mediaItemId}/similar` returns films like the given one, ranked by what they share: tags first (rarer ones count for more), then genres, cast, studio and director, from the film collections the viewer may see.
 - Each actor featured by `GET /api/v1/discovery/explore` comes with the first sentence of their biography.
 - `GET /api/v1/discovery/explore` returns featured studios and actors, and `GET /api/v1/discovery/studios` lists every studio a page at a time, both limited to the collections the viewer may see.

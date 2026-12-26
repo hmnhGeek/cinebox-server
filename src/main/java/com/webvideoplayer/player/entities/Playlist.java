@@ -28,6 +28,10 @@ public class Playlist {
     @Column(nullable = false, length = 80)
     private String name;
 
+    /** Optional; null when the owner has not written one. */
+    @Column(length = 300)
+    private String description;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

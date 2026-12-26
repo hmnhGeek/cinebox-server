@@ -8,15 +8,18 @@ import com.webvideoplayer.player.repositories.PlaylistItemRepository;
 import com.webvideoplayer.player.repositories.PlaylistRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -43,7 +46,7 @@ class PlaylistServiceTest {
         assertThrows(ResponseStatusException.class, () -> service.delete("theirs"));
         assertThrows(ResponseStatusException.class, () -> service.add("theirs", "film"));
         assertThrows(ResponseStatusException.class, () -> service.remove("theirs", "film"));
-        assertThrows(ResponseStatusException.class, () -> service.rename("theirs", "Mine"));
+        assertThrows(ResponseStatusException.class, () -> service.update("theirs", "Mine", null));
 
         verify(entries, never()).deleteByPlaylist_Id(any());
         verify(entries, never()).deleteByPlaylist_IdAndMediaItem_Id(any(), any());
@@ -54,8 +57,22 @@ class PlaylistServiceTest {
     void aNameIsTrimmedAndMayNotBeBlankOrVeryLong() {
         when(playlists.save(any())).thenAnswer(call -> call.getArgument(0, Playlist.class));
 
-        assertEquals("Weekend", service.create("  Weekend ").name());
-        assertThrows(ResponseStatusException.class, () -> service.create("   "));
-        assertThrows(ResponseStatusException.class, () -> service.create("x".repeat(81)));
+        assertEquals("Weekend", service.create("  Weekend ", null).name());
+        assertThrows(ResponseStatusException.class, () -> service.create("   ", null));
+        assertThrows(ResponseStatusException.class, () -> service.create("x".repeat(81), null));
+    }
+
+    @Test
+    void aDescriptionIsOptionalAndLimited() {
+        when(playlists.save(any())).thenAnswer(call -> call.getArgument(0, Playlist.class));
+        ArgumentCaptor<Playlist> saved = ArgumentCaptor.forClass(Playlist.class);
+
+        service.create("One", "   ");
+        service.create("Two", "  Rainy Sundays ");
+
+        verify(playlists, times(2)).save(saved.capture());
+        assertNull(saved.getAllValues().get(0).getDescription());
+        assertEquals("Rainy Sundays", saved.getAllValues().get(1).getDescription());
+        assertThrows(ResponseStatusException.class, () -> service.create("Three", "x".repeat(301)));
     }
 }

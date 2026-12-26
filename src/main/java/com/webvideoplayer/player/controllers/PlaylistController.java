@@ -24,7 +24,7 @@ public class PlaylistController {
 
     @PostMapping
     public PlaylistSummaryDTO create(@RequestBody PlaylistNameDTO body) {
-        return playlistService.create(body.name());
+        return playlistService.create(body.name(), body.description());
     }
 
     @GetMapping("/{playlistId}")
@@ -33,9 +33,9 @@ public class PlaylistController {
     }
 
     @PutMapping("/{playlistId}")
-    public PlaylistSummaryDTO rename(@PathVariable String playlistId,
+    public PlaylistSummaryDTO update(@PathVariable String playlistId,
                                      @RequestBody PlaylistNameDTO body) {
-        return playlistService.rename(playlistId, body.name());
+        return playlistService.update(playlistId, body.name(), body.description());
     }
 
     @DeleteMapping("/{playlistId}")

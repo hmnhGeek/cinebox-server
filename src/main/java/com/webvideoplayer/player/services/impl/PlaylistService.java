@@ -41,6 +41,7 @@ public class PlaylistService {
     private static final String POSTER_URL = "/api/v1/collections/poster?mediaItemId=";
     private static final int COVERS = 4;
     private static final int NAME_LENGTH = 80;
+    private static final int DESCRIPTION_LENGTH = 300;
 
     private final PlaylistRepository playlists;
     private final PlaylistItemRepository entries;
@@ -68,26 +69,29 @@ public class PlaylistService {
                 .collect(Collectors.toMap(m -> m.getMediaItem().getId(), Function.identity(),
                         (first, second) -> first));
 
-        return new PlaylistDTO(playlist.getId(), playlist.getName(), items.stream()
+        return new PlaylistDTO(playlist.getId(), playlist.getName(), playlist.getDescription(), items.stream()
                 .map(item -> new PlaylistEntryDTO(
                         item.getId(),
                         item.getCollection().getId(),
                         item.getTitle(),
                         details.containsKey(item.getId()) ? details.get(item.getId()).getYear() : null,
-                        posterOf(item)))
+                        posterOf(item),
+                        !item.getCollection().kind().hasFolderPerMovie()))
                 .toList());
     }
 
-    public PlaylistSummaryDTO create(String name) {
+    public PlaylistSummaryDTO create(String name, String description) {
         Playlist playlist = new Playlist();
         playlist.setOwnerId(currentUser.id());
         playlist.setName(cleaned(name));
+        playlist.setDescription(cleanedDescription(description));
         return summary(playlists.save(playlist), List.of());
     }
 
-    public PlaylistSummaryDTO rename(String playlistId, String name) {
+    public PlaylistSummaryDTO update(String playlistId, String name, String description) {
         Playlist playlist = own(playlistId);
         playlist.setName(cleaned(name));
+        playlist.setDescription(cleanedDescription(description));
         return summary(playlist, visible(playlistId, available()));
     }
 
@@ -149,6 +153,16 @@ public class PlaylistService {
     private static String posterOf(MediaItem item) {
         return (item.getCollection().kind().hasFolderPerMovie() ? POSTER_URL : THUMBNAIL_URL)
                 + item.getId();
+    }
+
+    /** Blank means none. */
+    private static String cleanedDescription(String description) {
+        String trimmed = description == null ? "" : description.strip();
+        if (trimmed.length() > DESCRIPTION_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Keep the description to " + DESCRIPTION_LENGTH + " characters.");
+        }
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private static String cleaned(String name) {
