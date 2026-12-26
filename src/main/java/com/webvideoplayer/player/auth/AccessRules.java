@@ -114,6 +114,7 @@ public final class AccessRules {
         member("PUT /api/v1/playback/media-items/{mediaItemId}/progress", MEDIA);
         member("DELETE /api/v1/playback/media-items/{mediaItemId}/progress", MEDIA);
         member("POST /api/v1/playback/media-items/{mediaItemId}/complete", MEDIA);
+        member("GET /api/v1/playback/watched");
 
         member("GET /api/v1/favorites");
         member("GET /api/v1/favorites/collections");

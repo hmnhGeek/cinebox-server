@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.controllers;
 
+import java.util.List;
 import com.webvideoplayer.player.dto.ProfileSummaryDTO;
 import com.webvideoplayer.player.dto.PlaybackProgressDTO;
 import com.webvideoplayer.player.dto.UpdatePlaybackProgressRequest;
@@ -86,6 +87,12 @@ public class PlaybackProgressController {
         playbackProgressService.deleteProgress(mediaItemId);
 
         return ResponseEntity.noContent().build();
+    }
+
+    /** Ids of the titles the viewer has watched. */
+    @GetMapping("/watched")
+    public List<String> watched() {
+        return playbackProgressService.getWatchedIds();
     }
 
     /**
