@@ -81,6 +81,16 @@ public class PlaybackProgressService {
                 .map(this::toDTO);
     }
 
+    /** Ids of the titles the viewer has finished, for the "Watched" marker on cards. */
+    @Transactional(readOnly = true)
+    public List<String> getWatchedIds() {
+        List<String> available = collectionService.getAvailableCollectionIds();
+
+        return available.isEmpty()
+                ? List.of()
+                : watchProgressRepository.findWatchedIds(currentUser.id(), available);
+    }
+
     @Transactional(readOnly = true)
     public ProfileSummaryDTO getSummary() {
 
