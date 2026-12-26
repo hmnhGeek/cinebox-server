@@ -18,6 +18,7 @@ import com.webvideoplayer.player.entities.Studio;
 import com.webvideoplayer.player.entities.Tag;
 import com.webvideoplayer.player.repositories.CollectionRepository;
 import com.webvideoplayer.player.repositories.FavoriteRepository;
+import com.webvideoplayer.player.repositories.PlaylistItemRepository;
 import com.webvideoplayer.player.repositories.GenreRepository;
 import com.webvideoplayer.player.repositories.MediaItemNfoStatusRepository;
 import com.webvideoplayer.player.repositories.MediaItemPersonRepository;
@@ -73,6 +74,7 @@ public class MediaCatalogSyncService {
     private final PlaybackProgressRepository playbackProgressRepository;
     private final WatchProgressRepository watchProgressRepository;
     private final FavoriteRepository favoriteRepository;
+    private final PlaylistItemRepository playlistItemRepository;
     private final MediaItemNfoStatusRepository mediaItemNfoStatusRepository;
 
     private final PersonRepository personRepository;
@@ -824,6 +826,7 @@ public class MediaCatalogSyncService {
         playbackProgressRepository.deleteByMediaItem_Id(itemId);
         watchProgressRepository.deleteByMediaItem_Id(itemId);
         favoriteRepository.deleteByMediaItem_Id(itemId);
+        playlistItemRepository.deleteByMediaItem_Id(itemId);
 
         mediaTechnicalInfoRepository.deleteByMediaItem_Id(itemId);
 

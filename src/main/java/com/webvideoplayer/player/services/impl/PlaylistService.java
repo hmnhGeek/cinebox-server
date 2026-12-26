@@ -1,0 +1,162 @@
+package com.webvideoplayer.player.services.impl;
+
+import com.webvideoplayer.player.auth.CurrentUser;
+import com.webvideoplayer.player.dto.PlaylistDTO;
+import com.webvideoplayer.player.dto.PlaylistEntryDTO;
+import com.webvideoplayer.player.dto.PlaylistSummaryDTO;
+import com.webvideoplayer.player.entities.MediaItem;
+import com.webvideoplayer.player.entities.MediaMetadata;
+import com.webvideoplayer.player.entities.Playlist;
+import com.webvideoplayer.player.entities.PlaylistItem;
+import com.webvideoplayer.player.repositories.MediaItemRepository;
+import com.webvideoplayer.player.repositories.MediaMetadataRepository;
+import com.webvideoplayer.player.repositories.PlaylistItemRepository;
+import com.webvideoplayer.player.repositories.PlaylistRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Playlists: each account's own named lists of films and videos.
+ *
+ * <p>Only database rows are stored; movie files and folders are never touched. Entries whose
+ * collection is unavailable or no longer shared with the viewer are left out of what is shown but
+ * stay in the playlist, so they return when the collection does.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class PlaylistService {
+
+    private static final String THUMBNAIL_URL = "/api/v1/collections/thumbnail?mediaItemId=";
+    private static final String POSTER_URL = "/api/v1/collections/poster?mediaItemId=";
+    private static final int COVERS = 4;
+    private static final int NAME_LENGTH = 80;
+
+    private final PlaylistRepository playlists;
+    private final PlaylistItemRepository entries;
+    private final MediaItemRepository mediaItems;
+    private final MediaMetadataRepository mediaMetadata;
+    private final CollectionService collectionService;
+    private final CurrentUser currentUser;
+
+    @Transactional(readOnly = true)
+    public List<PlaylistSummaryDTO> list() {
+        Set<String> available = available();
+        return playlists.findByOwnerIdOrderByCreatedAtDesc(currentUser.id()).stream()
+                .map(playlist -> summary(playlist, visible(playlist.getId(), available)))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public PlaylistDTO get(String playlistId) {
+        Playlist playlist = own(playlistId);
+        List<MediaItem> items = visible(playlistId, available());
+
+        Map<String, MediaMetadata> details = mediaMetadata
+                .findAllByMediaItem_IdIn(items.stream().map(MediaItem::getId).toList())
+                .stream()
+                .collect(Collectors.toMap(m -> m.getMediaItem().getId(), Function.identity(),
+                        (first, second) -> first));
+
+        return new PlaylistDTO(playlist.getId(), playlist.getName(), items.stream()
+                .map(item -> new PlaylistEntryDTO(
+                        item.getId(),
+                        item.getCollection().getId(),
+                        item.getTitle(),
+                        details.containsKey(item.getId()) ? details.get(item.getId()).getYear() : null,
+                        posterOf(item)))
+                .toList());
+    }
+
+    public PlaylistSummaryDTO create(String name) {
+        Playlist playlist = new Playlist();
+        playlist.setOwnerId(currentUser.id());
+        playlist.setName(cleaned(name));
+        return summary(playlists.save(playlist), List.of());
+    }
+
+    public PlaylistSummaryDTO rename(String playlistId, String name) {
+        Playlist playlist = own(playlistId);
+        playlist.setName(cleaned(name));
+        return summary(playlist, visible(playlistId, available()));
+    }
+
+    public void delete(String playlistId) {
+        Playlist playlist = own(playlistId);
+        entries.deleteByPlaylist_Id(playlistId);
+        playlists.delete(playlist);
+    }
+
+    /** Ids of the viewer's playlists that hold this item, for the "Add to playlist" ticks. */
+    @Transactional(readOnly = true)
+    public List<String> holding(String mediaItemId) {
+        return entries.findPlaylistIdsHolding(currentUser.id(), mediaItemId);
+    }
+
+    /** Adding something already there changes nothing. */
+    public void add(String playlistId, String mediaItemId) {
+        Playlist playlist = own(playlistId);
+        MediaItem item = mediaItems.findById(mediaItemId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Media item not found."));
+
+        if (!entries.existsByPlaylist_IdAndMediaItem_Id(playlistId, mediaItemId)) {
+            PlaylistItem entry = new PlaylistItem();
+            entry.setPlaylist(playlist);
+            entry.setMediaItem(item);
+            entries.save(entry);
+        }
+    }
+
+    public void remove(String playlistId, String mediaItemId) {
+        own(playlistId);
+        entries.deleteByPlaylist_IdAndMediaItem_Id(playlistId, mediaItemId);
+    }
+
+    /** Someone else's playlist looks exactly like one that does not exist. */
+    private Playlist own(String playlistId) {
+        return playlists.findByIdAndOwnerId(playlistId, currentUser.id())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Playlist not found."));
+    }
+
+    private Set<String> available() {
+        return new HashSet<>(collectionService.getAvailableCollectionIds());
+    }
+
+    private List<MediaItem> visible(String playlistId, Set<String> available) {
+        return entries.findByPlaylist_IdOrderByAddedAtAsc(playlistId).stream()
+                .map(PlaylistItem::getMediaItem)
+                .filter(item -> available.contains(item.getCollection().getId()))
+                .toList();
+    }
+
+    private static PlaylistSummaryDTO summary(Playlist playlist, List<MediaItem> items) {
+        return new PlaylistSummaryDTO(playlist.getId(), playlist.getName(), items.size(),
+                items.stream().limit(COVERS).map(PlaylistService::posterOf).toList());
+    }
+
+    private static String posterOf(MediaItem item) {
+        return (item.getCollection().kind().hasFolderPerMovie() ? POSTER_URL : THUMBNAIL_URL)
+                + item.getId();
+    }
+
+    private static String cleaned(String name) {
+        String trimmed = name == null ? "" : name.strip();
+        if (trimmed.isEmpty() || trimmed.length() > NAME_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Give the playlist a name of up to " + NAME_LENGTH + " characters.");
+        }
+        return trimmed;
+    }
+}

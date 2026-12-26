@@ -122,6 +122,16 @@ public final class AccessRules {
         member("PUT /api/v1/favorites/media-items/{mediaItemId}", MEDIA);
         member("DELETE /api/v1/favorites/media-items/{mediaItemId}", MEDIA);
 
+        // Playlists: the service only ever finds the viewer's own.
+        member("GET /api/v1/playlists");
+        member("POST /api/v1/playlists");
+        member("GET /api/v1/playlists/{playlistId}");
+        member("PUT /api/v1/playlists/{playlistId}");
+        member("DELETE /api/v1/playlists/{playlistId}");
+        member("GET /api/v1/playlists/media-items/{mediaItemId}", MEDIA);
+        member("PUT /api/v1/playlists/{playlistId}/media-items/{mediaItemId}", MEDIA);
+        member("DELETE /api/v1/playlists/{playlistId}/media-items/{mediaItemId}", MEDIA);
+
         member("GET /api/v1/search/suggestions");
         member("GET /api/v1/search/results");
         member("GET /api/v1/search/studios");
