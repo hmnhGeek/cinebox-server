@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- Each actor featured by `GET /api/v1/discovery/explore` comes with the first sentence of their biography.
 - `GET /api/v1/discovery/explore` returns featured studios and actors, and `GET /api/v1/discovery/studios` lists every studio a page at a time, both limited to the collections the viewer may see.
 
 ### Changed

@@ -7,6 +7,7 @@ import com.webvideoplayer.player.dto.VideoMetadata;
 import com.webvideoplayer.player.entities.Person;
 import com.webvideoplayer.player.entities.Studio;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
+import com.webvideoplayer.player.repositories.PersonProfileRepository;
 import com.webvideoplayer.player.repositories.PersonRepository;
 import com.webvideoplayer.player.repositories.StudioRepository;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -38,11 +41,14 @@ public class ExploreService {
     private static final int FEATURED = 10;
     private static final int MAX_PAGE_SIZE = 60;
     private static final int THUMBNAILS = 3;
+    private static final int MAX_TAGLINE = 220;
+    private static final Pattern FIRST_SENTENCE = Pattern.compile("^.{25,}?[.!?](?=\\s|$)");
 
     private final CollectionService collectionService;
     private final StudioRepository studioRepository;
     private final MediaItemRepository mediaItemRepository;
     private final PersonRepository personRepository;
+    private final PersonProfileRepository personProfileRepository;
     private final ActorDirectory actorDirectory;
     private final StudioBannerService studioBannerService;
 
@@ -103,8 +109,27 @@ public class ExploreService {
                                 .getTotalElements(),
                         hasBackdrops
                                 ? "/api/v1/people/" + person.getId() + "/profile/hero-image"
-                                : null))
+                                : null,
+                        personProfileRepository.findById(person.getId())
+                                .map(profile -> tagline(profile.getBiography()))
+                                .orElse(null)))
                 .toList();
+    }
+
+    /**
+     * The first sentence, for one line under a name. A full stop in the first
+     * few words is taken for an abbreviation. The page cuts what is still long.
+     */
+    static String tagline(String biography) {
+        if (biography == null || biography.isBlank()) {
+            return null;
+        }
+        String text = biography.strip().replaceAll("\\s+", " ");
+        Matcher sentence = FIRST_SENTENCE.matcher(text);
+        String first = sentence.find() ? sentence.group() : text;
+        return first.length() <= MAX_TAGLINE
+                ? first
+                : first.substring(0, MAX_TAGLINE).strip() + "...";
     }
 
     private List<Counted> counted(List<String> collectionIds) {

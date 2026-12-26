@@ -7,6 +7,8 @@ public record ExploreDTO(
         List<StudioBrowseDTO> studios,
         List<Actor> actors
 ) {
-    public record Actor(String id, String name, long titleCount, String backdropUrl) {
+    /** The tagline is the opening of the biography, or null. */
+    public record Actor(
+            String id, String name, long titleCount, String backdropUrl, String tagline) {
     }
 }
