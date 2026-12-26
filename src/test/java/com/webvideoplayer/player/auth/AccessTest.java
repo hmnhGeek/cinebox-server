@@ -350,6 +350,18 @@ class AccessTest {
         assertTrue(get("/api/v1/photos/collections", member).body().contains("Alpha Photos"));
     }
 
+    /** The sweep above proves nothing hidden shows; this, that the rest does. */
+    @Test
+    @Order(5)
+    void exploreShowsStudiosAndActorsToWhoeverMaySeeThem() throws Exception {
+        String explore = get("/api/v1/discovery/explore", member).body();
+        assertTrue(explore.contains("Alpha Studio") && explore.contains("Alpha Actor"), explore);
+        assertTrue(explore.contains("/api/v1/collections/thumbnail?mediaItemId="), explore);
+        String studios = get("/api/v1/discovery/studios?page=0&size=1", member).body();
+        assertTrue(studios.contains("Alpha Studio") && studios.contains("\"titleCount\":1"), studios);
+        assertTrue(get("/api/v1/discovery/explore", admin).body().contains(SECRET + " Studio"));
+    }
+
     private static List<String> requests(String route, Side side) {
         String path = route
                 .replace("{collectionId}", side.collection())
