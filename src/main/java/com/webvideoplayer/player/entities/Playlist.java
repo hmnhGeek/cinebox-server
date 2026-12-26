@@ -29,7 +29,7 @@ public class Playlist {
     private String name;
 
     /** Optional; null when the owner has not written one. */
-    @Column(length = 300)
+    @Column(length = 500)
     private String description;
 
     @Column(name = "created_at", nullable = false, updatable = false)

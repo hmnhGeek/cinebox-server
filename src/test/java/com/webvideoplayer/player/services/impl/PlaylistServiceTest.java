@@ -113,6 +113,6 @@ class PlaylistServiceTest {
         verify(playlists, times(2)).save(saved.capture());
         assertNull(saved.getAllValues().get(0).getDescription());
         assertEquals("Rainy Sundays", saved.getAllValues().get(1).getDescription());
-        assertThrows(ResponseStatusException.class, () -> service.create("Three", "x".repeat(301)));
+        assertThrows(ResponseStatusException.class, () -> service.create("Three", "x".repeat(501)));
     }
 }

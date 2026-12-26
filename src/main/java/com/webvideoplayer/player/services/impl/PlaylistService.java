@@ -43,7 +43,7 @@ public class PlaylistService {
     private static final String POSTER_URL = "/api/v1/collections/poster?mediaItemId=";
     private static final int COVERS = 4;
     private static final int NAME_LENGTH = 80;
-    private static final int DESCRIPTION_LENGTH = 300;
+    private static final int DESCRIPTION_LENGTH = 500;
 
     private final PlaylistRepository playlists;
     private final PlaylistItemRepository entries;
