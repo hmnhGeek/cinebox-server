@@ -73,6 +73,19 @@ public class StudioBannerService {
         return storage.read(thumbnailOwner(requireVisible(studioId)));
     }
 
+    /** For a studio already known to be visible to the viewer. */
+    StudioDetailsDTO present(Studio studio) {
+        return toDTO(studio, null);
+    }
+
+    /** Whether there is a picture to show, without choosing one. */
+    boolean hasBanner(Studio studio) {
+        return storage.exists(owner(studio))
+                || Boolean.TRUE.equals(studio.getBannerRotation())
+                && imported(studio).stream()
+                .anyMatch(saved -> !Boolean.TRUE.equals(saved.getExcluded()));
+    }
+
     /** With a folder, picks a picture at random, other than the one shown last. */
     @Transactional(readOnly = true)
     public StudioDetailsDTO get(String studioId, String after) {

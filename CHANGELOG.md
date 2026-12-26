@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- `GET /api/v1/discovery/explore` returns featured studios and actors, and `GET /api/v1/discovery/studios` lists every studio a page at a time, both limited to the collections the viewer may see.
+
 ### Changed
 - `POST /api/v1/collections/sync` now scans the collection and reads its file details on the server, returns the job, and does not start a second one while it runs.
 

@@ -126,6 +126,8 @@ public final class AccessRules {
         member("GET /api/v1/search/results");
         member("GET /api/v1/search/studios");
         member("GET /api/v1/discovery/actors");
+        member("GET /api/v1/discovery/explore");
+        member("GET /api/v1/discovery/studios");
         member("GET /api/v1/discovery/tags/{tagId}/videos");
         member("GET /api/v1/discovery/genres/{genreId}/videos");
         member("GET /api/v1/discovery/actors/{personId}/videos", PERSON);

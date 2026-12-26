@@ -2,6 +2,9 @@
 package com.webvideoplayer.player.controllers;
 
 import com.webvideoplayer.player.dto.ActorBrowseDTO;
+import com.webvideoplayer.player.dto.ExploreDTO;
+import com.webvideoplayer.player.dto.StudioBrowseDTO;
+import com.webvideoplayer.player.services.impl.ExploreService;
 import com.webvideoplayer.player.dto.VideoMetadata;
 import com.webvideoplayer.player.services.impl.DiscoveryService;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +23,17 @@ import org.springframework.web.bind.annotation.RestController;
 public class DiscoveryController {
 
     private final DiscoveryService discoveryService;
+    private final ExploreService exploreService;
+
+    @GetMapping("/explore")
+    public ExploreDTO explore() {
+        return exploreService.explore();
+    }
+
+    @GetMapping("/studios")
+    public Page<StudioBrowseDTO> getStudios(@PageableDefault(size = 24) Pageable pageable) {
+        return exploreService.studios(pageable);
+    }
 
     @GetMapping("/actors")
     public Page<ActorBrowseDTO> getAllActors(
