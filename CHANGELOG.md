@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- `GET /api/v1/discovery/media-items/{mediaItemId}/similar` returns films like the given one, ranked by shared director, tags, cast, genres and studio, from the film collections the viewer may see.
 - Each actor featured by `GET /api/v1/discovery/explore` comes with the first sentence of their biography.
 - `GET /api/v1/discovery/explore` returns featured studios and actors, and `GET /api/v1/discovery/studios` lists every studio a page at a time, both limited to the collections the viewer may see.
 

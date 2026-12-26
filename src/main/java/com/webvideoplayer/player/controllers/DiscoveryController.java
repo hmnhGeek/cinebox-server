@@ -3,6 +3,9 @@ package com.webvideoplayer.player.controllers;
 
 import com.webvideoplayer.player.dto.ActorBrowseDTO;
 import com.webvideoplayer.player.dto.ExploreDTO;
+import com.webvideoplayer.player.dto.SimilarTitleDTO;
+import com.webvideoplayer.player.services.impl.SimilarTitleService;
+import java.util.List;
 import com.webvideoplayer.player.dto.StudioBrowseDTO;
 import com.webvideoplayer.player.services.impl.ExploreService;
 import com.webvideoplayer.player.dto.VideoMetadata;
@@ -24,6 +27,12 @@ public class DiscoveryController {
 
     private final DiscoveryService discoveryService;
     private final ExploreService exploreService;
+    private final SimilarTitleService similarTitleService;
+
+    @GetMapping("/media-items/{mediaItemId}/similar")
+    public List<SimilarTitleDTO> getSimilar(@PathVariable String mediaItemId) {
+        return similarTitleService.similarTo(mediaItemId);
+    }
 
     @GetMapping("/explore")
     public ExploreDTO explore() {
