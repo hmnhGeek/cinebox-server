@@ -4,6 +4,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 2.4.0 - 2026-12-27
+
 ### Changed
 - Playlists can be starred (`PUT` and `DELETE /api/v1/playlists/{id}/star`), starred ones are listed first, up to four posters or gallery pictures can be chosen, in order, for the card (`PUT /api/v1/playlists/{id}/cover`), and each playlist is given its own cover picture. Two new columns on `playlists`; no file is touched.
 
