@@ -2,6 +2,7 @@ package com.webvideoplayer.player.controllers;
 
 import com.webvideoplayer.player.dto.PlaylistDTO;
 import com.webvideoplayer.player.dto.PlaylistNameDTO;
+import com.webvideoplayer.player.dto.PlaylistStoryDTO;
 import com.webvideoplayer.player.dto.PlaylistSummaryDTO;
 import com.webvideoplayer.player.services.impl.PlaylistService;
 import lombok.RequiredArgsConstructor;
@@ -36,6 +37,13 @@ public class PlaylistController {
     public PlaylistSummaryDTO update(@PathVariable String playlistId,
                                      @RequestBody PlaylistNameDTO body) {
         return playlistService.update(playlistId, body.name(), body.description());
+    }
+
+    @PutMapping("/{playlistId}/story")
+    public ResponseEntity<Void> story(@PathVariable String playlistId,
+                                      @RequestBody PlaylistStoryDTO body) {
+        playlistService.saveStory(playlistId, body.story(), body.mood());
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{playlistId}")

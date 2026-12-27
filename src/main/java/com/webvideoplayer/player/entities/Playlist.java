@@ -32,6 +32,14 @@ public class Playlist {
     @Column(length = 500)
     private String description;
 
+    /** A longer tale about the playlist, read in the story reader; null when there is none. */
+    @Column(length = 5000)
+    private String story;
+
+    /** The music the story is read with; null when there is no story. */
+    @Column(name = "story_mood", length = 16)
+    private String storyMood;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

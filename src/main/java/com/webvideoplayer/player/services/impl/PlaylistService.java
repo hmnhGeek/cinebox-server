@@ -44,6 +44,9 @@ public class PlaylistService {
     private static final int COVERS = 4;
     private static final int NAME_LENGTH = 80;
     private static final int DESCRIPTION_LENGTH = 500;
+    private static final int STORY_LENGTH = 5000;
+    private static final Set<String> STORY_MOODS =
+            Set.of("mystery", "golden", "scifi", "adventure", "nostalgia");
 
     private final PlaylistRepository playlists;
     private final PlaylistItemRepository entries;
@@ -75,7 +78,8 @@ public class PlaylistService {
                 .collect(Collectors.toMap(m -> m.getMediaItem().getId(), Function.identity(),
                         (first, second) -> first));
 
-        return new PlaylistDTO(playlist.getId(), playlist.getName(), playlist.getDescription(), items.stream()
+        return new PlaylistDTO(playlist.getId(), playlist.getName(), playlist.getDescription(),
+                playlist.getStory(), playlist.getStoryMood(), items.stream()
                 .map(item -> new PlaylistEntryDTO(
                         item.getId(),
                         item.getCollection().getId(),
@@ -99,6 +103,23 @@ public class PlaylistService {
         playlist.setName(cleaned(name));
         playlist.setDescription(cleanedDescription(description));
         return summary(playlist, only(items(playlistId), available()));
+    }
+
+    /** A blank story removes it, and its mood with it. */
+    public void saveStory(String playlistId, String story, String mood) {
+        Playlist playlist = own(playlistId);
+        // Browsers count a line break as one character; some send two.
+        String text = story == null ? "" : story.replace("\r\n", "\n").strip();
+        if (text.length() > STORY_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Keep the story to " + STORY_LENGTH + " characters.");
+        }
+        if (!text.isEmpty() && (mood == null || !STORY_MOODS.contains(mood))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Choose a mood for the story.");
+        }
+        playlist.setStory(text.isEmpty() ? null : text);
+        playlist.setStoryMood(text.isEmpty() ? null : mood);
     }
 
     public void delete(String playlistId) {

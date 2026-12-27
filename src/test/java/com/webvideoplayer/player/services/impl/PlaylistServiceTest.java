@@ -115,4 +115,24 @@ class PlaylistServiceTest {
         assertEquals("Rainy Sundays", saved.getAllValues().get(1).getDescription());
         assertThrows(ResponseStatusException.class, () -> service.create("Three", "x".repeat(501)));
     }
+
+    @Test
+    void aStoryNeedsAMoodIsLimitedAndABlankOneRemovesIt() {
+        Playlist mine = playlist("mine");
+        when(playlists.findByIdAndOwnerId("mine", "me")).thenReturn(Optional.of(mine));
+
+        service.saveStory("mine", "  Once.\r\n\r\nTwice.  ", "golden");
+        assertEquals("Once.\n\nTwice.", mine.getStory());
+        assertEquals("golden", mine.getStoryMood());
+
+        assertThrows(ResponseStatusException.class, () -> service.saveStory("mine", "x", null));
+        assertThrows(ResponseStatusException.class, () -> service.saveStory("mine", "x", "loud"));
+        assertThrows(ResponseStatusException.class,
+                () -> service.saveStory("mine", "x".repeat(5001), "golden"));
+        assertThrows(ResponseStatusException.class, () -> service.saveStory("theirs", "x", "golden"));
+
+        service.saveStory("mine", "   ", null);
+        assertNull(mine.getStory());
+        assertNull(mine.getStoryMood());
+    }
 }
