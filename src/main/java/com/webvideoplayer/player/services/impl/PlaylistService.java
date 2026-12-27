@@ -1,6 +1,7 @@
 package com.webvideoplayer.player.services.impl;
 
 import com.webvideoplayer.player.auth.CurrentUser;
+import com.webvideoplayer.player.dto.PlaylistCoverPickDTO;
 import com.webvideoplayer.player.dto.PlaylistDTO;
 import com.webvideoplayer.player.dto.PlaylistEntryDTO;
 import com.webvideoplayer.player.dto.PlaylistSummaryDTO;
@@ -18,13 +19,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * Playlists: each account's own named lists of films and videos.
@@ -56,16 +62,40 @@ public class PlaylistService {
     private final MediaMetadataRepository mediaMetadata;
     private final CollectionService collectionService;
     private final CurrentUser currentUser;
+    private final GalleryService gallery;
 
     @Transactional(readOnly = true)
     public List<PlaylistSummaryDTO> list() {
         Set<String> available = available();
-        return playlists.findByOwnerIdOrderByCreatedAtDesc(currentUser.id()).stream()
-                .flatMap(playlist -> {
-                    List<MediaItem> all = items(playlist.getId());
-                    List<MediaItem> shown = only(all, available);
-                    return hidden(all, shown) ? Stream.empty() : Stream.of(summary(playlist, shown));
-                })
+        List<Playlist> newestFirst = playlists.findByOwnerIdOrderByCreatedAtDesc(currentUser.id());
+
+        // Covers are given out oldest first, so a new playlist never changes an older one's.
+        // Covers people chose are set aside before any are given out.
+        Set<String> taken = new HashSet<>();
+        Map<Playlist, List<MediaItem>> visible = new IdentityHashMap<>();
+        for (Playlist playlist : newestFirst) {
+            List<MediaItem> all = items(playlist.getId());
+            List<MediaItem> shown = only(all, available);
+            if (!hidden(all, shown)) {
+                visible.put(playlist, shown);
+                chosen(playlist, shown).stream().findFirst()
+                        .ifPresent(pick -> taken.add(urlOf(pick, shown)));
+            }
+        }
+        Map<Playlist, PlaylistSummaryDTO> shownAs = new IdentityHashMap<>();
+        for (int i = newestFirst.size() - 1; i >= 0; i--) {
+            Playlist playlist = newestFirst.get(i);
+            if (visible.containsKey(playlist)) {
+                shownAs.put(playlist, summary(playlist, visible.get(playlist), taken));
+            }
+        }
+
+        // Starred first, the latest star leading; the sort keeps the rest as they were.
+        return newestFirst.stream()
+                .filter(shownAs::containsKey)
+                .sorted(Comparator.comparing(Playlist::getStarredAt,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+                .map(shownAs::get)
                 .toList();
     }
 
@@ -81,7 +111,7 @@ public class PlaylistService {
                         (first, second) -> first));
 
         return new PlaylistDTO(playlist.getId(), playlist.getName(), playlist.getDescription(),
-                playlist.getStoryTitle(), playlist.getStoryTagline(), playlist.getStory(), playlist.getStoryMood(), items.stream()
+                playlist.getStarredAt() != null, playlist.getStoryTitle(), playlist.getStoryTagline(), playlist.getStory(), playlist.getStoryMood(), items.stream()
                 .map(item -> new PlaylistEntryDTO(
                         item.getId(),
                         item.getCollection().getId(),
@@ -97,14 +127,53 @@ public class PlaylistService {
         playlist.setOwnerId(currentUser.id());
         playlist.setName(cleaned(name));
         playlist.setDescription(cleanedDescription(description));
-        return summary(playlists.save(playlist), List.of());
+        return summary(playlists.save(playlist), List.of(), new HashSet<>());
     }
 
     public PlaylistSummaryDTO update(String playlistId, String name, String description) {
         Playlist playlist = own(playlistId);
         playlist.setName(cleaned(name));
         playlist.setDescription(cleanedDescription(description));
-        return summary(playlist, only(items(playlistId), available()));
+        return summary(playlist, only(items(playlistId), available()), new HashSet<>());
+    }
+
+    /** No pictures goes back to the ones CineBox picks. */
+    public void setCover(String playlistId, List<PlaylistCoverPickDTO> picks) {
+        Playlist playlist = own(playlistId);
+        if (picks == null || picks.isEmpty()) {
+            playlist.setCoverPicks(null);
+            return;
+        }
+        if (picks.size() > COVERS || new HashSet<>(picks).size() != picks.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Choose up to " + COVERS + " different pictures.");
+        }
+        List<MediaItem> shown = only(items(playlistId), available());
+        StringBuilder lines = new StringBuilder();
+        for (PlaylistCoverPickDTO pick : picks) {
+            MediaItem item = shown.stream()
+                    .filter(entry -> entry.getId().equals(pick.mediaItemId()))
+                    .findFirst()
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                            "That title is not in this playlist."));
+            if (pick.imageId() != null) {
+                // Refuses anything that is not a picture in that title's own gallery.
+                gallery.getGalleryImage(item.getCollection().getId(), item.getId(), pick.imageId());
+            }
+            lines.append(item.getId()).append(':')
+                    .append(pick.imageId() == null ? "" : pick.imageId()).append('\n');
+        }
+        playlist.setCoverPicks(lines.toString());
+    }
+
+    /** Starring one that already has a star leaves its place in the row alone. */
+    public void setStar(String playlistId, boolean starred) {
+        Playlist playlist = own(playlistId);
+        if (!starred) {
+            playlist.setStarredAt(null);
+        } else if (playlist.getStarredAt() == null) {
+            playlist.setStarredAt(Instant.now());
+        }
     }
 
     /** A blank story removes it, and its title, tagline and mood with it. */
@@ -204,9 +273,71 @@ public class PlaylistService {
         return !all.isEmpty() && shown.isEmpty();
     }
 
-    private static PlaylistSummaryDTO summary(Playlist playlist, List<MediaItem> items) {
+    /**
+     * The card shows the chosen pictures, then titles picked by an order that differs from
+     * playlist to playlist and stays the same between visits. A lead picture another playlist
+     * has taken is passed over.
+     */
+    private static PlaylistSummaryDTO summary(Playlist playlist, List<MediaItem> items,
+                                              Set<String> taken) {
+        List<PlaylistCoverPickDTO> chosen = chosen(playlist, items);
+        List<String> pictures = new ArrayList<>(chosen.stream()
+                .map(pick -> urlOf(pick, items))
+                .toList());
+        Set<String> picked = chosen.stream()
+                .map(PlaylistCoverPickDTO::mediaItemId)
+                .collect(Collectors.toSet());
+        List<String> others = items.stream()
+                .filter(item -> !picked.contains(item.getId()))
+                .sorted(Comparator.comparing((MediaItem item) -> shuffleKey(playlist, item)))
+                .map(PlaylistService::posterOf)
+                .collect(Collectors.toCollection(ArrayList::new));
+        if (pictures.isEmpty()) {
+            others.stream()
+                    .filter(url -> !taken.contains(url))
+                    .findFirst()
+                    .ifPresent(lead -> {
+                        others.remove(lead);
+                        others.add(0, lead);
+                    });
+        }
+        others.stream().limit(Math.max(0, COVERS - pictures.size())).forEach(pictures::add);
+        if (!pictures.isEmpty()) {
+            taken.add(pictures.get(0));
+        }
         return new PlaylistSummaryDTO(playlist.getId(), playlist.getName(), items.size(),
-                items.stream().limit(COVERS).map(PlaylistService::posterOf).toList());
+                List.copyOf(pictures), playlist.getStarredAt() != null,
+                playlist.getStory() != null, chosen);
+    }
+
+    /** A digest, so playlists holding the same titles still get unrelated orders. */
+    private static UUID shuffleKey(Playlist playlist, MediaItem item) {
+        return UUID.nameUUIDFromBytes(
+                (playlist.getId() + item.getId()).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** The chosen pictures whose titles are still in the playlist and can be shown. */
+    private static List<PlaylistCoverPickDTO> chosen(Playlist playlist, List<MediaItem> items) {
+        if (playlist.getCoverPicks() == null) {
+            return List.of();
+        }
+        Set<String> held = items.stream().map(MediaItem::getId).collect(Collectors.toSet());
+        return playlist.getCoverPicks().lines()
+                .map(line -> line.split(":", 2))
+                .filter(parts -> held.contains(parts[0]))
+                .map(parts -> new PlaylistCoverPickDTO(parts[0],
+                        parts[1].isEmpty() ? null : parts[1]))
+                .toList();
+    }
+
+    private static String urlOf(PlaylistCoverPickDTO pick, List<MediaItem> items) {
+        MediaItem item = items.stream()
+                .filter(entry -> entry.getId().equals(pick.mediaItemId()))
+                .findFirst()
+                .orElseThrow();
+        return pick.imageId() == null ? posterOf(item)
+                : "/api/v1/collections/" + item.getCollection().getId() + "/videos/"
+                + item.getId() + "/gallery/" + pick.imageId();
     }
 
     private static String posterOf(MediaItem item) {

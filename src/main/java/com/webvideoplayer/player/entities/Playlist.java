@@ -48,6 +48,14 @@ public class Playlist {
     @Column(name = "story_mood", length = 16)
     private String storyMood;
 
+    /** When the owner starred it; null when it is not starred. */
+    @Column(name = "starred_at")
+    private Instant starredAt;
+
+    /** The pictures chosen for the card, in order, one "titleId:galleryImageId" to a line. */
+    @Column(name = "cover_picks", length = 2000)
+    private String coverPicks;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

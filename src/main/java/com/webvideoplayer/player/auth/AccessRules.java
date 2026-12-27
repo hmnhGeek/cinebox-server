@@ -145,6 +145,9 @@ public final class AccessRules {
         member("PUT /api/v1/playlists/{playlistId}");
         member("DELETE /api/v1/playlists/{playlistId}");
         member("PUT /api/v1/playlists/{playlistId}/story");
+        member("PUT /api/v1/playlists/{playlistId}/cover");
+        member("PUT /api/v1/playlists/{playlistId}/star");
+        member("DELETE /api/v1/playlists/{playlistId}/star");
         member("GET /api/v1/playlists/media-items/{mediaItemId}", MEDIA);
         member("PUT /api/v1/playlists/{playlistId}/media-items/{mediaItemId}", MEDIA);
         member("DELETE /api/v1/playlists/{playlistId}/media-items/{mediaItemId}", MEDIA);

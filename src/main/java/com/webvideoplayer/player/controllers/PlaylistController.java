@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.controllers;
 
+import com.webvideoplayer.player.dto.PlaylistCoverDTO;
 import com.webvideoplayer.player.dto.PlaylistDTO;
 import com.webvideoplayer.player.dto.PlaylistNameDTO;
 import com.webvideoplayer.player.dto.PlaylistStoryDTO;
@@ -43,6 +44,25 @@ public class PlaylistController {
     public ResponseEntity<Void> story(@PathVariable String playlistId,
                                       @RequestBody PlaylistStoryDTO body) {
         playlistService.saveStory(playlistId, body.title(), body.tagline(), body.story(), body.mood());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{playlistId}/cover")
+    public ResponseEntity<Void> cover(@PathVariable String playlistId,
+                                      @RequestBody PlaylistCoverDTO body) {
+        playlistService.setCover(playlistId, body.picks());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{playlistId}/star")
+    public ResponseEntity<Void> star(@PathVariable String playlistId) {
+        playlistService.setStar(playlistId, true);
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/{playlistId}/star")
+    public ResponseEntity<Void> unstar(@PathVariable String playlistId) {
+        playlistService.setStar(playlistId, false);
         return ResponseEntity.noContent().build();
     }
 

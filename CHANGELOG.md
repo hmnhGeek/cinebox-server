@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Changed
+- Playlists can be starred (`PUT` and `DELETE /api/v1/playlists/{id}/star`), starred ones are listed first, up to four posters or gallery pictures can be chosen, in order, for the card (`PUT /api/v1/playlists/{id}/cover`), and each playlist is given its own cover picture. Two new columns on `playlists`; no file is touched.
+
 ### Added
 - A playlist can carry a story of up to 5,000 characters and the mood it is read with, plus a title and an optional tagline, saved with `PUT /api/v1/playlists/{id}/story`. Four new columns on `playlists`; nothing else changes and no file is touched.
 - A video's chapters, read from the file, at `GET /api/v1/media-items/{id}/chapters`.
