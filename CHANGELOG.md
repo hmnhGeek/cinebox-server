@@ -5,6 +5,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- A playlist can carry a story of up to 5,000 characters and the mood it is read with, plus a title and an optional tagline, saved with `PUT /api/v1/playlists/{id}/story`. Four new columns on `playlists`; nothing else changes and no file is touched.
 - A video's chapters, read from the file, at `GET /api/v1/media-items/{id}/chapters`.
 - Each account can bookmark up to 40 moments in a video, each with a note of up to 100 characters. One new table, `media_bookmarks`; no existing table changes and no file is touched.
 
