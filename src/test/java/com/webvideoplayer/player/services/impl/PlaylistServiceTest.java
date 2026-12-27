@@ -1,6 +1,7 @@
 package com.webvideoplayer.player.services.impl;
 
 import com.webvideoplayer.player.auth.CurrentUser;
+import com.webvideoplayer.player.dto.PlaylistCoverPickDTO;
 import com.webvideoplayer.player.dto.PlaylistSummaryDTO;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.entities.Playlist;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -42,7 +44,7 @@ class PlaylistServiceTest {
         when(user.id()).thenReturn("me");
         collections = mock(CollectionService.class);
         service = new PlaylistService(playlists, entries, mock(MediaItemRepository.class),
-                mock(MediaMetadataRepository.class), collections, user);
+                mock(MediaMetadataRepository.class), collections, user, mock(GalleryService.class));
     }
 
     @Test
@@ -93,6 +95,88 @@ class PlaylistServiceTest {
 
         when(collections.getAvailableCollectionIds()).thenReturn(List.of("locked"));
         assertEquals(2, service.list().size());
+    }
+
+    @Test
+    void aStarMovesAPlaylistToTheFrontAndCanBeTakenBack() {
+        Playlist newer = playlist("newer");
+        Playlist older = playlist("older");
+        when(playlists.findByOwnerIdOrderByCreatedAtDesc("me")).thenReturn(List.of(newer, older));
+        when(playlists.findByIdAndOwnerId("older", "me")).thenReturn(Optional.of(older));
+
+        service.setStar("older", true);
+        assertEquals(List.of("older", "newer"),
+                service.list().stream().map(PlaylistSummaryDTO::id).toList());
+        assertThrows(ResponseStatusException.class, () -> service.setStar("theirs", true));
+
+        service.setStar("older", false);
+        assertNull(older.getStarredAt());
+        assertEquals(List.of("newer", "older"),
+                service.list().stream().map(PlaylistSummaryDTO::id).toList());
+    }
+
+    @Test
+    void theCardShowsUpToFourChosenPicturesInTheirOrder() {
+        Playlist mine = playlist("mine");
+        when(playlists.findByIdAndOwnerId("mine", "me")).thenReturn(Optional.of(mine));
+        when(playlists.findByOwnerIdOrderByCreatedAtDesc("me")).thenReturn(List.of(mine));
+        com.webvideoplayer.player.entities.Collection films =
+                new com.webvideoplayer.player.entities.Collection();
+        films.setId("films");
+        films.setType("MOVIES");
+        List<PlaylistItem> held = java.util.stream.IntStream.range(0, 6).mapToObj(number -> {
+            MediaItem item = new MediaItem();
+            item.setId("film-" + number);
+            item.setCollection(films);
+            PlaylistItem entry = new PlaylistItem();
+            entry.setMediaItem(item);
+            return entry;
+        }).toList();
+        when(entries.findByPlaylist_IdOrderByAddedAtAsc("mine")).thenReturn(held);
+        when(collections.getAvailableCollectionIds()).thenReturn(List.of("films"));
+        List<PlaylistCoverPickDTO> picks = List.of(
+                new PlaylistCoverPickDTO("film-3", "still"),
+                new PlaylistCoverPickDTO("film-1", null));
+
+        service.setCover("mine", picks);
+        PlaylistSummaryDTO shown = service.list().get(0);
+
+        assertEquals(picks, shown.coverPicks());
+        assertEquals(4, shown.posterUrls().size());
+        assertEquals("/api/v1/collections/films/videos/film-3/gallery/still",
+                shown.posterUrls().get(0));
+        assertThrows(ResponseStatusException.class, () -> service.setCover("mine",
+                List.of(new PlaylistCoverPickDTO("elsewhere", null))));
+        assertThrows(ResponseStatusException.class, () -> service.setCover("mine",
+                java.util.Collections.nCopies(2, picks.get(0))));
+        assertThrows(ResponseStatusException.class, () -> service.setCover("theirs", picks));
+
+        service.setCover("mine", List.of());
+        assertNull(mine.getCoverPicks());
+    }
+
+    @Test
+    void playlistsWithTheSameTitlesGetDifferentPictures() {
+        when(playlists.findByOwnerIdOrderByCreatedAtDesc("me"))
+                .thenReturn(List.of(playlist("second"), playlist("first")));
+        com.webvideoplayer.player.entities.Collection films =
+                new com.webvideoplayer.player.entities.Collection();
+        films.setId("films");
+        List<PlaylistItem> held = java.util.stream.IntStream.range(0, 8).mapToObj(number -> {
+            MediaItem item = new MediaItem();
+            item.setId("film-" + number);
+            item.setCollection(films);
+            PlaylistItem entry = new PlaylistItem();
+            entry.setMediaItem(item);
+            return entry;
+        }).toList();
+        when(entries.findByPlaylist_IdOrderByAddedAtAsc(any())).thenReturn(held);
+        when(collections.getAvailableCollectionIds()).thenReturn(List.of("films"));
+
+        List<PlaylistSummaryDTO> shown = service.list();
+
+        assertNotEquals(shown.get(0).posterUrls().get(0), shown.get(1).posterUrls().get(0));
+        assertNotEquals(shown.get(0).posterUrls(), shown.get(1).posterUrls());
     }
 
     private static Playlist playlist(String id) {
