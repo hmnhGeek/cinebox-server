@@ -4,6 +4,13 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Changed
+- A shorter, plainer message when a film cannot be added because the collection folder is unavailable.
+
+### Added
+- `POST /api/v1/movies/add/search` and `/confirm` add a film to a movie collection with its TMDB details, without the assistant. Administrators only. They use the same rules as the assistant's import: the file is moved only after a match is picked, and nothing is overwritten.
+- `GET /api/v1/folders?videos=true` also lists video files, still only to the computer CineBox runs on.
+
 ## 2.3.0 - 2026-12-26
 
 ### Added
