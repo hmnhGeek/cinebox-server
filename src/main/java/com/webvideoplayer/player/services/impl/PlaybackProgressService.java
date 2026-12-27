@@ -47,6 +47,8 @@ public class PlaybackProgressService {
 
     private final UserRepository users;
 
+    private final DiaryService diary;
+
     private static final int RECENT_LIMIT = 12;
 
     /*
@@ -195,6 +197,11 @@ public class PlaybackProgressService {
                 durationSeconds != null
                         && durationSeconds > 0
                         && progressPercent >= COMPLETION_THRESHOLD_PERCENT;
+
+        // Reaching the end goes in the diary; marking it watched by hand does not.
+        if (completed && !progress.isCompleted()) {
+            diary.recordFinished(progress.getOwnerId(), mediaItem);
+        }
 
         progress.setPositionSeconds(positionSeconds);
         progress.setDurationSeconds(durationSeconds);

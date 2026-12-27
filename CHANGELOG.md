@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- Each account can rate films, in half stars, and keeps a watch diary, under `/api/v1/diary`. Playing a film to the end adds an entry, at most one per film per day; marking it watched by hand does not. The list can be narrowed to a year, and `/api/v1/diary/years` counts each year. Two new tables, `media_ratings` and `diary_entries`; no file is ever changed.
+
 ### Changed
 - A shorter, plainer message when a film cannot be added because the collection folder is unavailable.
 

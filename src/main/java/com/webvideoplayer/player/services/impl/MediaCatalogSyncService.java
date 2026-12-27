@@ -75,6 +75,8 @@ public class MediaCatalogSyncService {
     private final WatchProgressRepository watchProgressRepository;
     private final FavoriteRepository favoriteRepository;
     private final PlaylistItemRepository playlistItemRepository;
+    private final com.webvideoplayer.player.repositories.DiaryEntryRepository diaryEntryRepository;
+    private final com.webvideoplayer.player.repositories.MediaRatingRepository mediaRatingRepository;
     private final MediaItemNfoStatusRepository mediaItemNfoStatusRepository;
 
     private final PersonRepository personRepository;
@@ -827,6 +829,8 @@ public class MediaCatalogSyncService {
         watchProgressRepository.deleteByMediaItem_Id(itemId);
         favoriteRepository.deleteByMediaItem_Id(itemId);
         playlistItemRepository.deleteByMediaItem_Id(itemId);
+        diaryEntryRepository.deleteByMediaItem_Id(itemId);
+        mediaRatingRepository.deleteByMediaItem_Id(itemId);
 
         mediaTechnicalInfoRepository.deleteByMediaItem_Id(itemId);
 
