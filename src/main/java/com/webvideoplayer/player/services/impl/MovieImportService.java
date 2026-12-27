@@ -42,9 +42,11 @@ import java.util.stream.Collectors;
  * Moves a movie file from anywhere on this computer into a collection and
  * builds its metadata from TMDB.
  *
+ * Used by the assistant chat and by the "Add film" dialog.
+ *
  * Safety rules:
  *  - Nothing happens until the user picks a TMDB match (a two-step flow).
- *  - Only a file the user typed into the chat can be moved: the file
+ *  - Only the file the user named in the first step can be moved: the file
  *    path is held on the server under a one-time token.
  *  - TMDB details are fetched BEFORE anything is touched on disk.
  *  - The move never overwrites: an existing destination aborts the import.
@@ -57,7 +59,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class MovieImportService {
 
-    private static final Set<String> VIDEO_EXTENSIONS = Set.of(
+    public static final Set<String> VIDEO_EXTENSIONS = Set.of(
             ".mp4", ".mkv", ".avi", ".mov", ".webm", ".m4v", ".ts"
     );
 
@@ -77,6 +79,10 @@ public class MovieImportService {
     private static final Pattern RESERVED_NAME = Pattern.compile(
             "(?i)(con|prn|aux|nul|com[1-9]|lpt[1-9])(\\..*)?"
     );
+
+    /** What became of a confirmed import. {@code video} is null until it has been indexed. */
+    public record Outcome(boolean added, String message, VideoMetadata video) {
+    }
 
     private record PendingImport(
             Path source,
@@ -112,8 +118,8 @@ public class MovieImportService {
 
         if (apiKey.isEmpty()) {
             return reply(
-                    "To import movies I need a TMDB API key. Add it in "
-                            + "Settings under AI Assistant, then ask me again."
+                    "Adding a film needs a TMDB API key. Add it in "
+                            + "Settings under AI Assistant, then try again."
             );
         }
 
@@ -182,8 +188,8 @@ public class MovieImportService {
 
         if (matches.isEmpty()) {
             return reply(
-                    "TMDB has no movie matching \"" + title + "\". Tell me "
-                            + "the exact title (and year) and I'll try again."
+                    "TMDB has no movie matching \"" + title + "\". Try the "
+                            + "exact title, and the year."
             );
         }
 
@@ -233,23 +239,36 @@ public class MovieImportService {
      * ------------------------------------------------------------- */
 
     public ChatResponse confirm(String token, long tmdbId) {
+        Outcome outcome = add(token, tmdbId);
+
+        if (outcome.video() == null) {
+            return reply(outcome.message());
+        }
+
+        return new ChatResponse(
+                outcome.message(),
+                List.of(new ChatResult(outcome.video(), null))
+        );
+    }
+
+    public Outcome add(String token, long tmdbId) {
         PendingImport plan = token == null ? null : pending.remove(token);
 
         if (plan == null || plan.expiresAt().isBefore(Instant.now())) {
-            return reply(
-                    "That import request has expired. Send me the file "
-                            + "path again and I'll start over."
+            return failed(
+                    "That import request has expired. Search again to "
+                            + "start over."
             );
         }
 
         if (!plan.candidateIds().contains(tmdbId)) {
-            return reply("That wasn't one of the options I offered.");
+            return failed("That wasn't one of the options I offered.");
         }
 
         Optional<String> apiKey = tmdbSettings.getApiKey();
 
         if (apiKey.isEmpty()) {
-            return reply("The TMDB API key is no longer set.");
+            return failed("The TMDB API key is no longer set.");
         }
 
         Collection collection = collectionService.getMovieCollections()
@@ -259,7 +278,7 @@ public class MovieImportService {
                 .orElse(null);
 
         if (collection == null) {
-            return reply(
+            return failed(
                     "That collection isn't available any more (is the "
                             + "drive or vault unlocked?). Nothing was moved."
             );
@@ -269,7 +288,7 @@ public class MovieImportService {
         Optional<String> sourceProblem = checkSource(source);
 
         if (sourceProblem.isPresent()) {
-            return reply(sourceProblem.get() + " Nothing was moved.");
+            return failed(sourceProblem.get() + " Nothing was moved.");
         }
 
         TmdbMovie movie;
@@ -280,7 +299,7 @@ public class MovieImportService {
             // Nothing has been touched yet, so the user can try again.
             pending.put(token, plan);
 
-            return reply(e.getMessage() + ". Nothing was moved; try again.");
+            return failed(e.getMessage() + ". Nothing was moved; try again.");
         }
 
         Path root = Path.of(collection.getFolder())
@@ -292,12 +311,12 @@ public class MovieImportService {
         Path folder = root.resolve(baseName).normalize();
 
         if (!folder.startsWith(root) || folder.equals(root)) {
-            return reply("I couldn't build a safe folder name for that "
+            return failed("I couldn't build a safe folder name for that "
                     + "movie. Nothing was moved.");
         }
 
         if (Files.exists(folder)) {
-            return reply(
+            return failed(
                     "\"" + baseName + "\" already exists in \""
                             + collection.getTitle() + "\". Nothing was "
                             + "moved."
@@ -320,7 +339,7 @@ public class MovieImportService {
             removeEmptyFolder(folder);
             log.warn("Movie import failed while moving: {}", e.toString());
 
-            return reply(
+            return failed(
                     "I couldn't move the file (" + friendly(e) + "). Your "
                             + "original file is untouched."
             );
@@ -347,23 +366,17 @@ public class MovieImportService {
 
         StringBuilder text = new StringBuilder();
         text.append("Done! \"").append(baseName).append("\" is now in \"")
-                .append(collection.getTitle()).append("\". I moved the ")
-                .append("file (not copied) and added its details from TMDB.");
+                .append(collection.getTitle()).append("\". The file was ")
+                .append("moved (not copied) and its details added from TMDB.");
 
         notes.forEach(note -> text.append(' ').append(note));
 
-        if (item == null) {
-            return reply(text.toString());
-        }
-
-        VideoMetadata video =
-                collectionService.mapToVideoMetadata(List.of(item))
+        VideoMetadata video = item == null
+                ? null
+                : collectionService.mapToVideoMetadata(List.of(item))
                         .getFirst();
 
-        return new ChatResponse(
-                text.toString(),
-                List.of(new ChatResult(video, null))
-        );
+        return new Outcome(true, text.toString(), video);
     }
 
     /* ---------------------------------------------------------------
@@ -667,6 +680,10 @@ public class MovieImportService {
         return text.length() <= max
                 ? text
                 : text.substring(0, max - 1).trim() + "…";
+    }
+
+    private Outcome failed(String message) {
+        return new Outcome(false, message, null);
     }
 
     private ChatResponse reply(String text) {
