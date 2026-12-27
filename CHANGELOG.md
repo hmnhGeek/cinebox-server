@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- A video's chapters, read from the file, at `GET /api/v1/media-items/{id}/chapters`.
+- Each account can bookmark up to 40 moments in a video, each with a note of up to 100 characters. One new table, `media_bookmarks`; no existing table changes and no file is touched.
+
+### Added
 - Each account can rate films, in half stars, and keeps a watch diary, under `/api/v1/diary`. Playing a film to the end adds an entry, at most one per film per day; marking it watched by hand does not. The list can be narrowed to a year, and `/api/v1/diary/years` counts each year. Two new tables, `media_ratings` and `diary_entries`; no file is ever changed.
 
 ### Changed
