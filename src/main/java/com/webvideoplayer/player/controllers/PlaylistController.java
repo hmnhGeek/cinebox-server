@@ -42,7 +42,7 @@ public class PlaylistController {
     @PutMapping("/{playlistId}/story")
     public ResponseEntity<Void> story(@PathVariable String playlistId,
                                       @RequestBody PlaylistStoryDTO body) {
-        playlistService.saveStory(playlistId, body.story(), body.mood());
+        playlistService.saveStory(playlistId, body.title(), body.tagline(), body.story(), body.mood());
         return ResponseEntity.noContent().build();
     }
 

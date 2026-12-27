@@ -121,17 +121,25 @@ class PlaylistServiceTest {
         Playlist mine = playlist("mine");
         when(playlists.findByIdAndOwnerId("mine", "me")).thenReturn(Optional.of(mine));
 
-        service.saveStory("mine", "  Once.\r\n\r\nTwice.  ", "golden");
+        service.saveStory("mine", "  The Last Light ", " A lamp unlit ", "  Once.\r\n\r\nTwice.  ", "golden");
+        assertEquals("The Last Light", mine.getStoryTitle());
+        assertEquals("A lamp unlit", mine.getStoryTagline());
         assertEquals("Once.\n\nTwice.", mine.getStory());
         assertEquals("golden", mine.getStoryMood());
 
-        assertThrows(ResponseStatusException.class, () -> service.saveStory("mine", "x", null));
-        assertThrows(ResponseStatusException.class, () -> service.saveStory("mine", "x", "loud"));
-        assertThrows(ResponseStatusException.class,
-                () -> service.saveStory("mine", "x".repeat(5001), "golden"));
-        assertThrows(ResponseStatusException.class, () -> service.saveStory("theirs", "x", "golden"));
+        assertThrows(ResponseStatusException.class, () -> service.saveStory("mine", "Title", null, "x", null));
 
-        service.saveStory("mine", "   ", null);
+        assertThrows(ResponseStatusException.class, () -> service.saveStory("mine", "  ", null, "x", "golden"));
+        assertThrows(ResponseStatusException.class, () -> service.saveStory("mine", "Title", null, "x", "loud"));
+        assertThrows(ResponseStatusException.class,
+                () -> service.saveStory("mine", "Title", null, "x".repeat(5001), "golden"));
+        assertThrows(ResponseStatusException.class,
+                () -> service.saveStory("mine", "x".repeat(101), null, "x", "golden"));
+        assertThrows(ResponseStatusException.class, () -> service.saveStory("theirs", "Title", null, "x", "golden"));
+
+        service.saveStory("mine", "Kept?", "Kept?", "   ", null);
+        assertNull(mine.getStoryTitle());
+        assertNull(mine.getStoryTagline());
         assertNull(mine.getStory());
         assertNull(mine.getStoryMood());
     }

@@ -36,6 +36,14 @@ public class Playlist {
     @Column(length = 5000)
     private String story;
 
+    /** The story's own name, apart from the playlist's; null when there is no story. */
+    @Column(name = "story_title", length = 100)
+    private String storyTitle;
+
+    /** A line shown under the story's title; null when it has none. */
+    @Column(name = "story_tagline", length = 300)
+    private String storyTagline;
+
     /** The music the story is read with; null when there is no story. */
     @Column(name = "story_mood", length = 16)
     private String storyMood;
