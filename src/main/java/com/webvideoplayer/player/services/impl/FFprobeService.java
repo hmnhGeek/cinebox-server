@@ -19,6 +19,8 @@ import java.util.concurrent.TimeoutException;
 public class FFprobeService {
 
     private static final long PROCESS_TIMEOUT_SECONDS = 60;
+    private static final int MAX_CHAPTERS = 500;
+    private static final int MAX_CHAPTER_TITLE = 120;
 
     private final ObjectMapper objectMapper;
 
@@ -46,6 +48,57 @@ public class FFprobeService {
         command.add("-of");
         command.add("json");
         command.add(videoPath.toString());
+
+        JsonNode root = run(command);
+
+        JsonNode streams = root.path("streams");
+
+        JsonNode videoStream = selectStream(streams, "video");
+        JsonNode audioStream = selectStream(streams, "audio");
+
+        if (videoStream == null) {
+            throw new IOException("No video stream was found in the media file.");
+        }
+
+        Integer width = integerValue(videoStream.path("width"));
+        Integer height = integerValue(videoStream.path("height"));
+
+        Double frameRate = parseFrameRate(
+                firstAvailable(
+                        videoStream.path("avg_frame_rate"),
+                        videoStream.path("r_frame_rate")
+                )
+        );
+
+        Long durationSeconds = parseDuration(
+                firstAvailable(
+                        root.path("format").path("duration"),
+                        videoStream.path("duration")
+                )
+        );
+
+        return new FFprobeResult(
+                resolutionLabel(height),
+                width,
+                height,
+                durationSeconds,
+                textValue(videoStream.path("codec_name")),
+                frameRate,
+                longValue(videoStream.path("bit_rate")),
+                audioStream == null
+                        ? null
+                        : textValue(audioStream.path("codec_name")),
+                audioStream == null
+                        ? null
+                        : integerValue(audioStream.path("channels")),
+                audioStream == null
+                        ? null
+                        : textValue(audioStream.path("channel_layout"))
+        );
+    }
+
+    /** Runs ffprobe, which was told to answer in JSON. */
+    private JsonNode run(List<String> command) throws IOException, InterruptedException {
 
         Process process = new ProcessBuilder(command)
                 .redirectErrorStream(false)
@@ -97,50 +150,39 @@ public class FFprobeService {
             throw new IOException("FFprobe returned invalid metadata.", exception);
         }
 
-        JsonNode streams = root.path("streams");
+        return root;
+    }
 
-        JsonNode videoStream = selectStream(streams, "video");
-        JsonNode audioStream = selectStream(streams, "audio");
+    /** The chapters stored in the file itself; empty when it has none. */
+    public List<Chapter> chapters(Path videoPath) throws IOException, InterruptedException {
+        return parseChapters(run(List.of(FfmpegExecutables.ffprobe(), "-v", "error",
+                "-show_chapters", "-of", "json", videoPath.toString())));
+    }
 
-        if (videoStream == null) {
-            throw new IOException("No video stream was found in the media file.");
+    /* One chapter is just the whole film, so fewer than two count as none. */
+    static List<Chapter> parseChapters(JsonNode root) {
+        List<Chapter> chapters = new ArrayList<>();
+        for (JsonNode node : root.path("chapters")) {
+            double start;
+            try {
+                start = Double.parseDouble(node.path("start_time").asText(""));
+            } catch (NumberFormatException exception) {
+                continue;
+            }
+            if (!Double.isFinite(start) || chapters.size() >= MAX_CHAPTERS) {
+                continue;
+            }
+            String title = node.path("tags").path("title").asText("").strip();
+            if (title.isEmpty()) {
+                title = "Chapter " + (chapters.size() + 1);
+            }
+            chapters.add(new Chapter(Math.max(0, start),
+                    title.substring(0, Math.min(title.length(), MAX_CHAPTER_TITLE))));
         }
+        return chapters.size() < 2 ? List.of() : chapters;
+    }
 
-        Integer width = integerValue(videoStream.path("width"));
-        Integer height = integerValue(videoStream.path("height"));
-
-        Double frameRate = parseFrameRate(
-                firstAvailable(
-                        videoStream.path("avg_frame_rate"),
-                        videoStream.path("r_frame_rate")
-                )
-        );
-
-        Long durationSeconds = parseDuration(
-                firstAvailable(
-                        root.path("format").path("duration"),
-                        videoStream.path("duration")
-                )
-        );
-
-        return new FFprobeResult(
-                resolutionLabel(height),
-                width,
-                height,
-                durationSeconds,
-                textValue(videoStream.path("codec_name")),
-                frameRate,
-                longValue(videoStream.path("bit_rate")),
-                audioStream == null
-                        ? null
-                        : textValue(audioStream.path("codec_name")),
-                audioStream == null
-                        ? null
-                        : integerValue(audioStream.path("channels")),
-                audioStream == null
-                        ? null
-                        : textValue(audioStream.path("channel_layout"))
-        );
+    public record Chapter(double startSeconds, String title) {
     }
 
     private JsonNode selectStream(JsonNode streams, String codecType) {

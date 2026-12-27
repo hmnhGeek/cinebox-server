@@ -116,6 +116,12 @@ public final class AccessRules {
         member("POST /api/v1/playback/media-items/{mediaItemId}/complete", MEDIA);
         member("GET /api/v1/playback/watched");
 
+        member("GET /api/v1/media-items/{mediaItemId}/chapters", MEDIA);
+        member("GET /api/v1/media-items/{mediaItemId}/bookmarks", MEDIA);
+        member("POST /api/v1/media-items/{mediaItemId}/bookmarks", MEDIA);
+        member("PUT /api/v1/bookmarks/{bookmarkId}");
+        member("DELETE /api/v1/bookmarks/{bookmarkId}");
+
         member("GET /api/v1/diary");
         member("GET /api/v1/diary/years");
         member("GET /api/v1/diary/media-items/{mediaItemId}", MEDIA);

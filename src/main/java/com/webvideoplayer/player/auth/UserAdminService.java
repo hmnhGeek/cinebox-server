@@ -36,6 +36,7 @@ public class UserAdminService {
     private final PlaylistRepository playlists;
     private final com.webvideoplayer.player.repositories.DiaryEntryRepository diaryEntries;
     private final com.webvideoplayer.player.repositories.MediaRatingRepository ratings;
+    private final com.webvideoplayer.player.repositories.MediaBookmarkRepository bookmarks;
     private final PlaylistItemRepository playlistItems;
     private final Accounts accounts;
 
@@ -142,6 +143,7 @@ public class UserAdminService {
         playlists.deleteByOwnerId(id);
         diaryEntries.deleteByOwnerId(id);
         ratings.deleteByOwnerId(id);
+        bookmarks.deleteByOwnerId(id);
         users.delete(user);
         try {
             avatars.remove(id);
