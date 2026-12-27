@@ -279,8 +279,8 @@ public class MovieImportService {
 
         if (collection == null) {
             return failed(
-                    "That collection isn't available any more (is the "
-                            + "drive or vault unlocked?). Nothing was moved."
+                    "That collection's folder is unavailable. "
+                            + "Nothing was moved."
             );
         }
 
