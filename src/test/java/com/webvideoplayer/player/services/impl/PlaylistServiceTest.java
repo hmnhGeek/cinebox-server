@@ -43,8 +43,10 @@ class PlaylistServiceTest {
         CurrentUser user = mock(CurrentUser.class);
         when(user.id()).thenReturn("me");
         collections = mock(CollectionService.class);
+        GalleryService gallery = mock(GalleryService.class);
         service = new PlaylistService(playlists, entries, mock(MediaItemRepository.class),
-                mock(MediaMetadataRepository.class), collections, user, mock(GalleryService.class));
+                mock(MediaMetadataRepository.class), collections, user, gallery);
+        when(gallery.canShow(any(), any())).thenReturn(true);
     }
 
     @Test

@@ -112,20 +112,23 @@ class LinkedAlbumServiceTest {
     }
 
     @Test
-    void aMemberWithoutTheCollectionSeesNothing() {
+    void aMemberWithoutTheCollectionSeesTheStillsButNotTheAlbums() {
         service.link("m1", "c1", "Film One");
         String id = service.pictures("m1").get(0).id();
         SignedIn.member(java.util.Set.of(), java.util.Set.of());
 
         assertTrue(service.albums("m1").isEmpty());
-        assertTrue(service.pictures("m1").isEmpty());
-        assertThrows(ResponseStatusException.class, () -> service.image("m1", id, 0));
+        assertEquals(2, service.pictures("m1").size());
+        assertTrue(service.canShow("m1", id));
+        assertThrows(ResponseStatusException.class, () -> service.image("m2", id, 0));
+        assertThrows(ResponseStatusException.class, () -> service.link("m1", "c1", "Film Two"));
     }
 
     @Test
     void foldersWithoutPhotosOrOutsideTheCollectionAreRefused() {
         assertThrows(ResponseStatusException.class, () -> service.link("m1", "c1", "Empty"));
         assertThrows(ResponseStatusException.class, () -> service.link("m1", "c1", ".."));
+        assertThrows(ResponseStatusException.class, () -> service.link("m1", "c1", ""));
         assertThrows(ResponseStatusException.class, () -> service.link("m1", "nope", ""));
         assertTrue(rows.isEmpty());
     }

@@ -21,8 +21,12 @@ import java.util.Map;
 
 /**
  * The photo albums linked to a movie. Only database rows are written: photos and folders are
- * never changed. A link whose collection the viewer may not see, or whose folder cannot be
- * reached, is left out but kept, so it returns with the drive.
+ * never changed. A link whose folder cannot be reached is left out but kept, so it returns with
+ * the drive.
+ *
+ * <p>Linking shares: whoever may open the movie sees the album's photos in its gallery. The album
+ * itself, and its place in Photos, stay with those who may see the photo collection. Callers make
+ * sure the viewer may open the movie.
  */
 @Service
 @RequiredArgsConstructor
@@ -48,7 +52,8 @@ public class LinkedAlbumService {
 
     @Transactional(readOnly = true)
     public List<Album> albums(String mediaItemId) {
-        Map<String, PhotoService.Root> roots = roots();
+        // Only for collections the viewer may browse, so others get no way into them.
+        Map<String, PhotoService.Root> roots = byId(photos.availableRoots());
         List<Album> out = new ArrayList<>();
         for (LinkedAlbum link : links.findByMediaItemIdOrderByCreatedAtAsc(mediaItemId)) {
             PhotoService.Root root = roots.get(link.getCollectionId());
@@ -78,7 +83,7 @@ public class LinkedAlbumService {
     /** Every photo of the linked albums, album by album. A photo reached by two links is listed once. */
     @Transactional(readOnly = true)
     public List<Picture> pictures(String mediaItemId) {
-        Map<String, PhotoService.Root> roots = roots();
+        Map<String, PhotoService.Root> roots = byId(photos.allAvailableRoots());
         Map<String, Picture> out = new LinkedHashMap<>();
         for (LinkedAlbum link : links.findByMediaItemIdOrderByCreatedAtAsc(mediaItemId)) {
             PhotoService.Root root = roots.get(link.getCollectionId());
@@ -100,13 +105,9 @@ public class LinkedAlbumService {
         return List.copyOf(out.values());
     }
 
-    public static boolean isLinkedImage(String imageId) {
-        return imageId != null && imageId.startsWith(PREFIX);
-    }
-
     /**
      * One photo of a linked album: the original (size 0) or a thumbnail. Refused unless the photo
-     * sits in a folder linked to this movie and the viewer may see its collection.
+     * sits in a folder linked to this movie.
      */
     @Transactional(readOnly = true)
     public PhotoService.Served image(String mediaItemId, String imageId, int thumbSize) {
@@ -116,10 +117,11 @@ public class LinkedAlbumService {
         boolean linked = links.findByMediaItemIdOrderByCreatedAtAsc(mediaItemId).stream()
                 .anyMatch(link -> link.getCollectionId().equals(collectionId)
                         && within(link.getAlbumPath(), album));
-        if (!linked || !photos.isVisible(collectionId)) {
+        PhotoService.Root root = byId(photos.allAvailableRoots()).get(collectionId);
+        if (!linked || root == null) {
             throw notFound();
         }
-        return photos.image(collectionId, album, PhotoService.encode(parts[2]), thumbSize);
+        return photos.served(root.path(), album, PhotoService.encode(parts[2]), thumbSize);
     }
 
     public boolean canShow(String mediaItemId, String imageId) {
@@ -136,12 +138,16 @@ public class LinkedAlbumService {
         if (!mediaItems.existsById(mediaItemId)) {
             throw notFound();
         }
-        PhotoService.Root root = roots().get(collectionId);
+        PhotoService.Root root = byId(photos.availableRoots()).get(collectionId);
         if (root == null) {
             throw notFound();
         }
         Path dir = photos.resolveDir(root.path(), path);
         String album = photos.relative(root.path(), dir);
+        if (album.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Choose an album inside the collection, not the whole collection.");
+        }
         List<Path> images = new ArrayList<>();
         collect(dir, 0, images);
         if (images.isEmpty()) {
@@ -171,9 +177,9 @@ public class LinkedAlbumService {
         links.deleteByCollectionId(collectionId);
     }
 
-    private Map<String, PhotoService.Root> roots() {
+    private static Map<String, PhotoService.Root> byId(List<PhotoService.Root> roots) {
         Map<String, PhotoService.Root> out = new HashMap<>();
-        for (PhotoService.Root root : photos.availableRoots()) {
+        for (PhotoService.Root root : roots) {
             out.put(root.collection().getId(), root);
         }
         return out;
@@ -207,6 +213,9 @@ public class LinkedAlbumService {
     }
 
     private static String[] decodeId(String imageId) {
+        if (imageId == null || !imageId.startsWith(PREFIX)) {
+            throw notFound();
+        }
         try {
             String[] parts = new String(Base64.getUrlDecoder().decode(imageId.substring(PREFIX.length())),
                     StandardCharsets.UTF_8).split("\n", -1);

@@ -4,8 +4,11 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Removed
+- A movie folder's `gallery` sub-folder is no longer read. Link a photo album instead. The files stay where they are; playlist cards that used one of those pictures fall back to the pictures CineBox picks.
+
 ### Added
-- A movie can link to photo albums, listed, added and removed at `/api/v1/media-items/{mediaItemId}/albums` (changes are for administrators). Their photos, with those of sub-albums, follow the movie's own `gallery` folder and can be chosen for playlist cards. Someone who cannot see the photo collection sees none of them. One new table, `linked_albums`; no existing table changes and no file is touched.
+- A movie can link to photo albums, listed, added and removed at `/api/v1/media-items/{mediaItemId}/albums` (changes are for administrators). Their photos, with those of sub-albums, make up the movie's gallery and can be chosen for playlist cards. Anyone who can open the movie sees them there, even without access to the photo collection, which they still cannot browse. A whole collection cannot be linked. One new table, `linked_albums`; no existing table changes and no file is touched.
 
 ## 2.4.0 - 2026-12-27
 

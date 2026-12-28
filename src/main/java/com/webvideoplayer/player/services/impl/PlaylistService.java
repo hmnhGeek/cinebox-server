@@ -325,9 +325,8 @@ public class PlaylistService {
         return playlist.getCoverPicks().lines()
                 .map(line -> line.split(":", 2))
                 .filter(parts -> held.contains(parts[0]))
-                // A picture from an album this viewer may not see is left out.
-                .filter(parts -> !com.webvideoplayer.player.photos.LinkedAlbumService.isLinkedImage(parts[1])
-                        || gallery.canShow(parts[0], parts[1]))
+                // A picture that is no longer in the title's gallery is left out.
+                .filter(parts -> parts[1].isEmpty() || gallery.canShow(parts[0], parts[1]))
                 .map(parts -> new PlaylistCoverPickDTO(parts[0],
                         parts[1].isEmpty() ? null : parts[1]))
                 .toList();
