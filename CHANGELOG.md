@@ -4,6 +4,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 2.5.0 - 2026-12-28
+
 ### Removed
 - A movie folder's `gallery` sub-folder is no longer read. Link a photo album instead. The files stay where they are; playlist cards that used one of those pictures fall back to the pictures CineBox picks.
 
