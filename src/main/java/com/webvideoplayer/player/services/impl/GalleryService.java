@@ -3,8 +3,11 @@ package com.webvideoplayer.player.services.impl;
 
 import com.webvideoplayer.player.dto.GalleryImagePageDTO;
 import com.webvideoplayer.player.entities.MediaItem;
+import com.webvideoplayer.player.photos.LinkedAlbumService;
+import com.webvideoplayer.player.photos.PhotoService;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
@@ -48,6 +51,7 @@ public class GalleryService {
     );
 
     private final MediaItemRepository mediaItemRepository;
+    private final LinkedAlbumService linkedAlbums;
 
     /**
      * Returns paginated metadata for images in a movie's gallery folder.
@@ -68,15 +72,13 @@ public class GalleryService {
                 mediaItemId
         );
 
-        if (context.galleryFolder() == null) {
-            return emptyPage(page, size);
-        }
+        // The movie's own gallery folder comes first, then the albums linked to it.
+        List<Path> imageFiles = context.galleryFolder() == null
+                ? List.of()
+                : listGalleryImages(context.galleryFolder());
+        List<LinkedAlbumService.Picture> linked = linkedAlbums.pictures(mediaItemId);
 
-        List<Path> imageFiles = listGalleryImages(
-                context.galleryFolder()
-        );
-
-        long totalImages = imageFiles.size();
+        long totalImages = (long) imageFiles.size() + linked.size();
 
         int totalPages = totalImages == 0
                 ? 0
@@ -87,42 +89,32 @@ public class GalleryService {
         List<GalleryImagePageDTO.GalleryImageDTO> images =
                 new ArrayList<>();
 
-        if (offset < totalImages) {
-            int startIndex = (int) offset;
-            int endIndex = (int) Math.min(
-                    offset + size,
-                    totalImages
-            );
+        for (long index = offset; index < Math.min(offset + size, totalImages); index++) {
+            boolean own = index < imageFiles.size();
+            LinkedAlbumService.Picture picture = own ? null : linked.get((int) index - imageFiles.size());
+            Path imagePath = own ? imageFiles.get((int) index) : picture.file();
+            String filename = imagePath.getFileName().toString();
+            String id = own ? encodeImageId(filename) : picture.id();
+            String url = buildImageUrl(collectionId, mediaItemId, id);
 
-            for (Path imagePath : imageFiles.subList(
-                    startIndex,
-                    endIndex
-            )) {
-                try {
-                    String filename = imagePath
-                            .getFileName()
-                            .toString();
-
-                    images.add(
-                            new GalleryImagePageDTO.GalleryImageDTO(
-                                    encodeImageId(filename),
-                                    filename,
-                                    getContentType(filename).toString(),
-                                    Files.size(imagePath),
-                                    buildImageUrl(
-                                            collectionId,
-                                            mediaItemId,
-                                            filename
-                                    )
-                            )
-                    );
-                } catch (IOException e) {
-                    throw new ResponseStatusException(
-                            HttpStatus.INTERNAL_SERVER_ERROR,
-                            "Unable to read gallery image metadata",
-                            e
-                    );
-                }
+            try {
+                images.add(
+                        new GalleryImagePageDTO.GalleryImageDTO(
+                                id,
+                                filename,
+                                getContentType(filename).toString(),
+                                Files.size(imagePath),
+                                url,
+                                // Album photos can be large, so the strip asks for thumbnails.
+                                own ? url : url + "?size=640"
+                        )
+                );
+            } catch (IOException e) {
+                throw new ResponseStatusException(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        "Unable to read gallery image metadata",
+                        e
+                );
             }
         }
 
@@ -146,10 +138,25 @@ public class GalleryService {
             String mediaItemId,
             String imageId
     ) {
+        return getGalleryImage(collectionId, mediaItemId, imageId, 0);
+    }
+
+    /** {@code thumbSize} applies to photos from linked albums; gallery files are sent as they are. */
+    @Transactional(readOnly = true)
+    public GalleryImageFile getGalleryImage(
+            String collectionId,
+            String mediaItemId,
+            String imageId,
+            int thumbSize
+    ) {
         GalleryContext context = resolveGalleryContext(
                 collectionId,
                 mediaItemId
         );
+
+        if (LinkedAlbumService.isLinkedImage(imageId)) {
+            return linkedImage(mediaItemId, imageId, thumbSize);
+        }
 
         if (context.galleryFolder() == null) {
             throw notFound("Gallery folder not found");
@@ -374,16 +381,26 @@ public class GalleryService {
         }
     }
 
-    private GalleryImagePageDTO emptyPage(int page, int size) {
-        return new GalleryImagePageDTO(
-                page,
-                size,
-                0,
-                0,
-                false,
-                page > 0,
-                List.of()
-        );
+    /** Whether a picture picked earlier can still be shown to this viewer. */
+    public boolean canShow(String mediaItemId, String imageId) {
+        return !LinkedAlbumService.isLinkedImage(imageId) || linkedAlbums.canShow(mediaItemId, imageId);
+    }
+
+    private GalleryImageFile linkedImage(String mediaItemId, String imageId, int thumbSize) {
+        PhotoService.Served served = linkedAlbums.image(mediaItemId, imageId, thumbSize);
+        Resource resource = served.bytes() != null
+                ? new ByteArrayResource(served.bytes())
+                : new FileSystemResource(served.file());
+        try {
+            return new GalleryImageFile(
+                    resource,
+                    MediaType.parseMediaType(served.contentType()),
+                    resource.contentLength(),
+                    served.file().getFileName().toString()
+            );
+        } catch (IOException e) {
+            throw notFound("Gallery image not found");
+        }
     }
 
     /**
@@ -465,14 +482,14 @@ public class GalleryService {
     private String buildImageUrl(
             String collectionId,
             String mediaItemId,
-            String filename
+            String imageId
     ) {
         return "/api/v1/collections/"
                 + collectionId
                 + "/videos/"
                 + mediaItemId
                 + "/gallery/"
-                + encodeImageId(filename);
+                + imageId;
     }
 
     private ResponseStatusException notFound(String message) {

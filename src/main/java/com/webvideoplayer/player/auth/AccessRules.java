@@ -95,6 +95,9 @@ public final class AccessRules {
         member("GET /api/v1/collections/{collectionId}/videos/{mediaItemId}/gallery", COLLECTION_PARAM, MEDIA);
         member("GET /api/v1/collections/{collectionId}/videos/{mediaItemId}/gallery/{imageId}",
                 COLLECTION_PARAM, MEDIA);
+        member("GET /api/v1/media-items/{mediaItemId}/albums", MEDIA);
+        admin("PUT /api/v1/media-items/{mediaItemId}/albums");
+        admin("DELETE /api/v1/media-items/{mediaItemId}/albums");
 
         member("GET /api/v1/media-bar");
         member("GET /api/v1/media-items/{mediaItemId}/metadata", MEDIA);

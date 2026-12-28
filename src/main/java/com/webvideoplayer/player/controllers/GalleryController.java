@@ -49,13 +49,15 @@ public class GalleryController {
     public ResponseEntity<Resource> getGalleryImage(
             @PathVariable String collectionId,
             @PathVariable String mediaItemId,
-            @PathVariable String imageId
+            @PathVariable String imageId,
+            @RequestParam(defaultValue = "0") int size
     ) {
         GalleryService.GalleryImageFile image =
                 galleryService.getGalleryImage(
                         collectionId,
                         mediaItemId,
-                        imageId
+                        imageId,
+                        size
                 );
 
         return ResponseEntity.ok()

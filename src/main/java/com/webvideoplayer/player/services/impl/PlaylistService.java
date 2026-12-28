@@ -278,7 +278,7 @@ public class PlaylistService {
      * playlist to playlist and stays the same between visits. A lead picture another playlist
      * has taken is passed over.
      */
-    private static PlaylistSummaryDTO summary(Playlist playlist, List<MediaItem> items,
+    private PlaylistSummaryDTO summary(Playlist playlist, List<MediaItem> items,
                                               Set<String> taken) {
         List<PlaylistCoverPickDTO> chosen = chosen(playlist, items);
         List<String> pictures = new ArrayList<>(chosen.stream()
@@ -317,7 +317,7 @@ public class PlaylistService {
     }
 
     /** The chosen pictures whose titles are still in the playlist and can be shown. */
-    private static List<PlaylistCoverPickDTO> chosen(Playlist playlist, List<MediaItem> items) {
+    private List<PlaylistCoverPickDTO> chosen(Playlist playlist, List<MediaItem> items) {
         if (playlist.getCoverPicks() == null) {
             return List.of();
         }
@@ -325,6 +325,9 @@ public class PlaylistService {
         return playlist.getCoverPicks().lines()
                 .map(line -> line.split(":", 2))
                 .filter(parts -> held.contains(parts[0]))
+                // A picture from an album this viewer may not see is left out.
+                .filter(parts -> !com.webvideoplayer.player.photos.LinkedAlbumService.isLinkedImage(parts[1])
+                        || gallery.canShow(parts[0], parts[1]))
                 .map(parts -> new PlaylistCoverPickDTO(parts[0],
                         parts[1].isEmpty() ? null : parts[1]))
                 .toList();

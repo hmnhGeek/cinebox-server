@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- A movie can link to photo albums, listed, added and removed at `/api/v1/media-items/{mediaItemId}/albums` (changes are for administrators). Their photos, with those of sub-albums, follow the movie's own `gallery` folder and can be chosen for playlist cards. Someone who cannot see the photo collection sees none of them. One new table, `linked_albums`; no existing table changes and no file is touched.
+
 ## 2.4.0 - 2026-12-27
 
 ### Changed

@@ -73,6 +73,7 @@ public class CollectionService {
     private final CurrentUser currentUser;
     private final FavoriteRepository favoriteRepository;
     private final PlaylistItemRepository playlistItemRepository;
+    private final com.webvideoplayer.player.repositories.LinkedAlbumRepository linkedAlbumRepository;
     private final com.webvideoplayer.player.repositories.DiaryEntryRepository diaryEntryRepository;
     private final com.webvideoplayer.player.repositories.MediaRatingRepository mediaRatingRepository;
     private final com.webvideoplayer.player.repositories.MediaBookmarkRepository mediaBookmarkRepository;
@@ -161,6 +162,7 @@ public class CollectionService {
             watchProgressRepository.deleteByMediaItem_Id(itemId);
             favoriteRepository.deleteByMediaItem_Id(itemId);
             playlistItemRepository.deleteByMediaItem_Id(itemId);
+            linkedAlbumRepository.deleteByMediaItemId(itemId);
             diaryEntryRepository.deleteByMediaItem_Id(itemId);
             mediaRatingRepository.deleteByMediaItem_Id(itemId);
             mediaBookmarkRepository.deleteByMediaItem_Id(itemId);
