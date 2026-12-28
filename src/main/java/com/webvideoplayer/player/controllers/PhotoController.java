@@ -65,6 +65,7 @@ public class PhotoController {
     private final PhotoTaggingService taggingService;
     private final PhotoLabelService labelService;
     private final com.webvideoplayer.player.photos.PhotoFavoriteService favoriteService;
+    private final com.webvideoplayer.player.photos.LinkedAlbumService linkedAlbumService;
 
     // ---- collections ----
 
@@ -104,6 +105,7 @@ public class PhotoController {
         photoService.deleteCollection(id);
         labelService.forget(id);
         favoriteService.forget(id);
+        linkedAlbumService.forget(id);
     }
 
     // ---- browsing ----

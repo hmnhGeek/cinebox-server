@@ -438,7 +438,11 @@ public class PhotoService {
 
     /** Returns the original file (size 0) or a cached JPEG thumbnail of the requested size. */
     public Served image(String collectionId, String path, String imageId, int thumbSize) {
-        Path root = realRoot(collection(collectionId));
+        return served(realRoot(collection(collectionId)), path, imageId, thumbSize);
+    }
+
+    /** As {@link #image}, for a caller that has already decided the viewer may have the photo. */
+    Served served(Path root, String path, String imageId, int thumbSize) {
         Path dir = resolveDir(root, path);
         Path file = resolveFile(dir, decode(imageId));
         if (thumbSize == 0) {

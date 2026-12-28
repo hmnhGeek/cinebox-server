@@ -22,7 +22,8 @@ public record GalleryImagePageDTO(
             String filename,
             String contentType,
             long sizeBytes,
-            String url
+            String url,
+            String thumbnailUrl
     ) {
     }
 }

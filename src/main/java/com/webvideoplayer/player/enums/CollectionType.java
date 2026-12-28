@@ -28,7 +28,7 @@ public enum CollectionType {
         return filmFeatures;
     }
 
-    /** Each title owns its folder, so fixed names there (poster, preview, NFO, gallery) are its. */
+    /** Each title owns its folder, so fixed names there (poster, preview, NFO) are its. */
     public boolean hasFolderPerMovie() {
         return folderPerMovie;
     }
