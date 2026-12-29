@@ -21,7 +21,7 @@ public interface MetadataProvider {
     /** Why this provider can't be used yet, written for the user; empty when it can. */
     Optional<String> notReadyReason();
 
-    List<SearchResult> search(String title, Integer year);
+    List<SearchResult> search(SearchQuery query);
 
     MovieDetails details(String itemId);
 

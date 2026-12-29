@@ -13,6 +13,7 @@ import com.webvideoplayer.player.metadata.MetadataProvider.ImageKind;
 import com.webvideoplayer.player.metadata.MetadataProviderException;
 import com.webvideoplayer.player.metadata.MovieDetails;
 import com.webvideoplayer.player.metadata.MovieNfoWriter;
+import com.webvideoplayer.player.metadata.SearchQuery;
 import com.webvideoplayer.player.metadata.SearchResult;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
 import lombok.RequiredArgsConstructor;
@@ -177,10 +178,11 @@ public class MovieImportService {
         List<SearchResult> matches;
 
         try {
-            matches = provider.search(title, year);
+            SearchQuery query = SearchQuery.of(title, year, fileName);
+            matches = provider.search(query);
 
             if (matches.isEmpty() && year != null) {
-                matches = provider.search(title, null);
+                matches = provider.search(query.withoutYear());
             }
         } catch (MetadataProviderException e) {
             return reply(e.getMessage() + ".");
