@@ -209,6 +209,7 @@ public final class AccessRules {
 
         // Photos
         member("GET /api/v1/photos/collections");
+        member("GET /api/v1/photos/collections/{id}/albums", PHOTOS);
         member("GET /api/v1/photos/collections/{id}/browse", PHOTOS);
         member("GET /api/v1/photos/collections/{id}/images", PHOTOS);
         member("GET /api/v1/photos/collections/{id}/image", PHOTOS);

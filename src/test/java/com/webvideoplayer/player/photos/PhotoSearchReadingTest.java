@@ -3,6 +3,7 @@ package com.webvideoplayer.player.photos;
 import com.webvideoplayer.player.entities.PhotoCollection;
 import com.webvideoplayer.player.photos.PhotoDtos.PhotoSearchDTO;
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.file.Path;
 import java.util.List;
@@ -14,6 +15,7 @@ import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -62,5 +64,28 @@ class PhotoSearchReadingTest {
         assertFalse(complete.reading());
         assertEquals(1, complete.photos().size());
         verify(photos, times(1)).scan(root);
+    }
+
+    @Test
+    void listsEveryAlbumAtAnyDepthWithItsPhotosBelow() {
+        Path root = Path.of("library").toAbsolutePath();
+        Path year = root.resolve("2025");
+        Path trip = year.resolve("Trip");
+        PhotoCollection collection = new PhotoCollection("c1", "Holidays", root.toString());
+
+        PhotoService photos = mock(PhotoService.class);
+        when(photos.availableRoots()).thenReturn(List.of(new PhotoService.Root(collection, root)));
+        when(photos.relative(any(), any())).thenAnswer(call ->
+                root.relativize(call.<Path>getArgument(1)).toString().replace('\\', '/'));
+        when(photos.scan(root)).thenReturn(new PhotoService.Scan(List.of(year), List.of()));
+        when(photos.scan(year)).thenReturn(new PhotoService.Scan(List.of(trip), List.of(year.resolve("a.jpg"))));
+        when(photos.scan(trip)).thenReturn(new PhotoService.Scan(List.of(), List.of(trip.resolve("b.jpg"))));
+        PhotoSearchService search = new PhotoSearchService(photos, mock(PhotoLabelService.class));
+
+        var albums = search.albums("c1").albums();
+
+        assertEquals(List.of("2025", "2025/Trip"), albums.stream().map(PhotoDtos.AlbumHit::path).toList());
+        assertEquals(List.of(2, 1), albums.stream().map(PhotoDtos.AlbumHit::photoCount).toList());
+        assertThrows(ResponseStatusException.class, () -> search.albums("someone-elses"));
     }
 }

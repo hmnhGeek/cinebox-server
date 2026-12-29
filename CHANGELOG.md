@@ -4,6 +4,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+- New `GET /api/v1/photos/collections/{id}/albums`: every album of a collection, for choosing one by name.
 - Bookmarks have a picture, cut from the film when the page asks for it. Nothing is saved to disk.
 
 - New `GET /api/v1/about`: the version and whether LAN mode is on, for the About section in Settings.
