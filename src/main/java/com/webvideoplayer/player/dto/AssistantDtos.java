@@ -52,9 +52,9 @@ public final class AssistantDtos {
     ) {
     }
 
-    /** One TMDB match the user can choose when importing a movie. */
+    /** One match the user can choose when importing a movie. */
     public record ImportCandidate(
-            long tmdbId,
+            String id,
             String title,
             Integer year,
             String overview
@@ -74,7 +74,7 @@ public final class AssistantDtos {
     }
 
     /** The user's pick for a pending import. */
-    public record ImportConfirmRequest(String token, Long tmdbId) {
+    public record ImportConfirmRequest(String token, String id) {
     }
 
     /**

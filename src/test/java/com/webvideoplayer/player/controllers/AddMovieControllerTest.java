@@ -52,10 +52,10 @@ class AddMovieControllerTest {
 
     @Test
     void passesOnWhyAFilmWasNotAdded() {
-        when(imports.add("t", 7L)).thenReturn(new MovieImportService.Outcome(false, "Nothing was moved.", null));
+        when(imports.add("t", "7")).thenReturn(new MovieImportService.Outcome(false, "Nothing was moved.", null));
 
         var error = assertThrows(ResponseStatusException.class,
-                () -> controller.confirm(new AddMovieController.ConfirmRequest("t", 7L)));
+                () -> controller.confirm(new AddMovieController.ConfirmRequest("t", "7")));
 
         assertEquals("Nothing was moved.", error.getReason());
     }

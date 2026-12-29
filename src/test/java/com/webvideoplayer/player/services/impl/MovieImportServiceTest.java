@@ -5,13 +5,14 @@ import com.webvideoplayer.player.dto.VideoMetadata;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.enums.CollectionSyncStatus;
+import com.webvideoplayer.player.metadata.MovieNfoWriter;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
 import com.webvideoplayer.player.tmdb.TmdbClient;
 import com.webvideoplayer.player.tmdb.TmdbException;
+import com.webvideoplayer.player.tmdb.TmdbMetadataProvider;
 import com.webvideoplayer.player.tmdb.TmdbMovie;
 import com.webvideoplayer.player.tmdb.TmdbMovie.CastMember;
 import com.webvideoplayer.player.tmdb.TmdbMovie.Summary;
-import com.webvideoplayer.player.tmdb.TmdbNfoWriter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -81,7 +82,7 @@ class MovieImportServiceTest {
                 .thenReturn(List.of(new VideoMetadata()));
 
         service = new MovieImportService(
-                settings, tmdb, new TmdbNfoWriter(),
+                new TmdbMetadataProvider(settings, tmdb), new MovieNfoWriter(),
                 collections, sync, async, items
         );
     }
@@ -99,7 +100,7 @@ class MovieImportServiceTest {
         assertEquals(1, plan.importPlan().candidates().size());
         assertTrue(Files.exists(source), "nothing moves before confirming");
 
-        ChatResponse done = service.confirm(plan.importPlan().token(), 7);
+        ChatResponse done = service.confirm(plan.importPlan().token(), "7");
 
         Path folder = libraryRoot.resolve("The Matrix (1999)");
         assertFalse(Files.exists(source), "original must be moved, not copied");
@@ -124,7 +125,7 @@ class MovieImportServiceTest {
         assertEquals(1, done.results().size());
 
         // A used token cannot be replayed.
-        assertTrue(service.confirm(plan.importPlan().token(), 7)
+        assertTrue(service.confirm(plan.importPlan().token(), "7")
                 .reply().contains("expired"));
     }
 
@@ -145,7 +146,7 @@ class MovieImportServiceTest {
             ChatResponse plan = service.prepare(
                     source.toString(), List.of(collection), null, "The Matrix", 1999
             );
-            service.confirm(plan.importPlan().token(), 7);
+            service.confirm(plan.importPlan().token(), "7");
 
             Path target = otherVolumeLibrary
                     .resolve("The Matrix (1999)")
@@ -196,7 +197,7 @@ class MovieImportServiceTest {
         ChatResponse plan = service.prepare(
                 source.toString(), List.of(collection), null, null, null
         );
-        ChatResponse reply = service.confirm(plan.importPlan().token(), 7);
+        ChatResponse reply = service.confirm(plan.importPlan().token(), "7");
 
         assertTrue(reply.reply().contains("already exists"));
         assertTrue(Files.exists(source), "original must be untouched");
@@ -213,7 +214,7 @@ class MovieImportServiceTest {
         when(tmdb.details(anyString(), anyLong()))
                 .thenThrow(new TmdbException(0, "Couldn't reach TMDB"));
 
-        ChatResponse failed = service.confirm(plan.importPlan().token(), 7);
+        ChatResponse failed = service.confirm(plan.importPlan().token(), "7");
 
         assertTrue(failed.reply().contains("Nothing was moved"));
         assertTrue(Files.exists(source));
@@ -222,7 +223,7 @@ class MovieImportServiceTest {
         org.mockito.Mockito.doReturn(movie())
                 .when(tmdb).details(anyString(), eq(7L));
 
-        service.confirm(plan.importPlan().token(), 7);
+        service.confirm(plan.importPlan().token(), "7");
         assertFalse(Files.exists(source));
     }
 
@@ -234,7 +235,7 @@ class MovieImportServiceTest {
                 source.toString(), List.of(collection), null, null, null
         );
 
-        ChatResponse reply = service.confirm(plan.importPlan().token(), 999);
+        ChatResponse reply = service.confirm(plan.importPlan().token(), "999");
 
         assertTrue(reply.reply().contains("wasn't one of the options"));
         assertTrue(Files.exists(source));

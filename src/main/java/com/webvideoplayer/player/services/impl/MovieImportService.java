@@ -8,12 +8,13 @@ import com.webvideoplayer.player.dto.VideoMetadata;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.enums.CollectionSyncStatus;
+import com.webvideoplayer.player.metadata.MetadataProvider;
+import com.webvideoplayer.player.metadata.MetadataProvider.ImageKind;
+import com.webvideoplayer.player.metadata.MetadataProviderException;
+import com.webvideoplayer.player.metadata.MovieDetails;
+import com.webvideoplayer.player.metadata.MovieNfoWriter;
+import com.webvideoplayer.player.metadata.SearchResult;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
-import com.webvideoplayer.player.tmdb.TmdbClient;
-import com.webvideoplayer.player.tmdb.TmdbException;
-import com.webvideoplayer.player.tmdb.TmdbMovie;
-import com.webvideoplayer.player.tmdb.TmdbMovie.Summary;
-import com.webvideoplayer.player.tmdb.TmdbNfoWriter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -40,15 +41,15 @@ import java.util.stream.Collectors;
 
 /**
  * Moves a movie file from anywhere on this computer into a collection and
- * builds its metadata from TMDB.
+ * builds its metadata from a {@link MetadataProvider} (TMDB).
  *
  * Used by the assistant chat and by the "Add film" dialog.
  *
  * Safety rules:
- *  - Nothing happens until the user picks a TMDB match (a two-step flow).
+ *  - Nothing happens until the user picks a match (a two-step flow).
  *  - Only the file the user named in the first step can be moved: the file
  *    path is held on the server under a one-time token.
- *  - TMDB details are fetched BEFORE anything is touched on disk.
+ *  - Details are fetched BEFORE anything is touched on disk.
  *  - The move never overwrites: an existing destination aborts the import.
  *  - Across drives the file is copied to a temporary name, its size is
  *    verified, and only then is the original removed.
@@ -69,6 +70,9 @@ public class MovieImportService {
     private static final int MAX_OVERVIEW_CHARS = 140;
     private static final int MAX_NAME_CHARS = 120;
 
+    /* An ID can end up in a folder name, so nothing else is offered. */
+    private static final Pattern ITEM_ID = Pattern.compile("[A-Za-z0-9._-]{1,100}");
+
     private static final Pattern YEAR =
             Pattern.compile("(?<![0-9])(19\\d{2}|20\\d{2})(?![0-9])");
     private static final Pattern QUALITY_TAG = Pattern.compile(
@@ -87,7 +91,7 @@ public class MovieImportService {
     private record PendingImport(
             Path source,
             String collectionId,
-            Set<Long> candidateIds,
+            Set<String> candidateIds,
             Instant expiresAt
     ) {
     }
@@ -95,16 +99,15 @@ public class MovieImportService {
     private final Map<String, PendingImport> pending =
             new ConcurrentHashMap<>();
 
-    private final TmdbSettingsService tmdbSettings;
-    private final TmdbClient tmdbClient;
-    private final TmdbNfoWriter nfoWriter;
+    private final MetadataProvider provider;
+    private final MovieNfoWriter nfoWriter;
     private final CollectionService collectionService;
     private final MediaCatalogSyncService catalogSyncService;
     private final MediaCatalogAsyncService catalogAsyncService;
     private final MediaItemRepository mediaItemRepository;
 
     /* ---------------------------------------------------------------
-     * Step 1: check the request and offer TMDB matches
+     * Step 1: check the request and offer matches
      * ------------------------------------------------------------- */
 
     public ChatResponse prepare(
@@ -114,13 +117,10 @@ public class MovieImportService {
             String requestedTitle,
             Integer requestedYear
     ) {
-        Optional<String> apiKey = tmdbSettings.getApiKey();
+        Optional<String> notReady = provider.notReadyReason();
 
-        if (apiKey.isEmpty()) {
-            return reply(
-                    "Adding a film needs a TMDB API key. Add it in "
-                            + "Settings under AI Assistant, then try again."
-            );
+        if (notReady.isPresent()) {
+            return reply(notReady.get());
         }
 
         Path source;
@@ -174,26 +174,27 @@ public class MovieImportService {
                 ? requestedYear
                 : guessYear(fileName);
 
-        List<Summary> matches;
+        List<SearchResult> matches;
 
         try {
-            matches = tmdbClient.search(apiKey.get(), title, year);
+            matches = provider.search(title, year);
 
             if (matches.isEmpty() && year != null) {
-                matches = tmdbClient.search(apiKey.get(), title, null);
+                matches = provider.search(title, null);
             }
-        } catch (TmdbException e) {
+        } catch (MetadataProviderException e) {
             return reply(e.getMessage() + ".");
         }
 
         if (matches.isEmpty()) {
             return reply(
-                    "TMDB has no movie matching \"" + title + "\". Try the "
+                    provider.name() + " has no movie matching \"" + title + "\". Try the "
                             + "exact title, and the year."
             );
         }
 
-        List<Summary> top = matches.stream()
+        List<SearchResult> top = matches.stream()
+                .filter(match -> ITEM_ID.matcher(match.id()).matches())
                 .limit(MAX_CANDIDATES)
                 .toList();
 
@@ -204,7 +205,7 @@ public class MovieImportService {
         pending.put(token, new PendingImport(
                 source,
                 collection.getId(),
-                top.stream().map(Summary::id).collect(Collectors.toSet()),
+                top.stream().map(SearchResult::id).collect(Collectors.toSet()),
                 Instant.now().plus(PLAN_TTL)
         ));
 
@@ -218,7 +219,8 @@ public class MovieImportService {
                 .toList();
 
         return new ChatResponse(
-                "Found these on TMDB. Pick the right movie and I'll move "
+                "Found these on " + provider.name()
+                        + ". Pick the right movie and I'll move "
                         + "the file into \"" + collection.getTitle()
                         + "\" and set up its details.",
                 List.of(),
@@ -238,8 +240,8 @@ public class MovieImportService {
      * Step 2: the user picked a match, so do the import
      * ------------------------------------------------------------- */
 
-    public ChatResponse confirm(String token, long tmdbId) {
-        Outcome outcome = add(token, tmdbId);
+    public ChatResponse confirm(String token, String itemId) {
+        Outcome outcome = add(token, itemId);
 
         if (outcome.video() == null) {
             return reply(outcome.message());
@@ -251,7 +253,7 @@ public class MovieImportService {
         );
     }
 
-    public Outcome add(String token, long tmdbId) {
+    public Outcome add(String token, String itemId) {
         PendingImport plan = token == null ? null : pending.remove(token);
 
         if (plan == null || plan.expiresAt().isBefore(Instant.now())) {
@@ -261,14 +263,14 @@ public class MovieImportService {
             );
         }
 
-        if (!plan.candidateIds().contains(tmdbId)) {
+        if (!plan.candidateIds().contains(itemId)) {
             return failed("That wasn't one of the options I offered.");
         }
 
-        Optional<String> apiKey = tmdbSettings.getApiKey();
+        Optional<String> notReady = provider.notReadyReason();
 
-        if (apiKey.isEmpty()) {
-            return failed("The TMDB API key is no longer set.");
+        if (notReady.isPresent()) {
+            return failed(notReady.get());
         }
 
         Collection collection = collectionService.getMovieCollections()
@@ -291,11 +293,11 @@ public class MovieImportService {
             return failed(sourceProblem.get() + " Nothing was moved.");
         }
 
-        TmdbMovie movie;
+        MovieDetails movie;
 
         try {
-            movie = tmdbClient.details(apiKey.get(), tmdbId);
-        } catch (TmdbException e) {
+            movie = provider.details(itemId);
+        } catch (MetadataProviderException e) {
             // Nothing has been touched yet, so the user can try again.
             pending.put(token, plan);
 
@@ -323,10 +325,9 @@ public class MovieImportService {
             );
         }
 
-        // Fetch images first so nothing is half-done if TMDB is slow.
-        byte[] poster = tmdbClient.downloadImage(movie.posterPath(), "w500");
-        byte[] backdrop =
-                tmdbClient.downloadImage(movie.backdropPath(), "w1280");
+        // Fetch images first so nothing is half-done if the provider is slow.
+        byte[] poster = provider.image(movie.poster(), ImageKind.POSTER);
+        byte[] backdrop = provider.image(movie.backdrop(), ImageKind.BACKDROP);
 
         Path target = folder.resolve(baseName + extension);
         boolean sourceRemoved;
@@ -356,7 +357,7 @@ public class MovieImportService {
         writeImage(folder, "thumbnail", backdrop, notes, "backdrop");
 
         try {
-            nfoWriter.write(folder, movie);
+            nfoWriter.write(folder, provider.id(), movie);
         } catch (IOException e) {
             log.warn("Could not write NFO: {}", e.toString());
             notes.add("I couldn't write the NFO file.");
@@ -367,7 +368,8 @@ public class MovieImportService {
         StringBuilder text = new StringBuilder();
         text.append("Done! \"").append(baseName).append("\" is now in \"")
                 .append(collection.getTitle()).append("\". The file was ")
-                .append("moved (not copied) and its details added from TMDB.");
+                .append("moved (not copied) and its details added from ")
+                .append(provider.name()).append('.');
 
         notes.forEach(note -> text.append(' ').append(note));
 
@@ -573,7 +575,7 @@ public class MovieImportService {
     }
 
     /** "Title (Year)", made safe for Windows file names. */
-    private String folderName(TmdbMovie movie) {
+    private String folderName(MovieDetails movie) {
         String name = movie.title()
                 .replaceAll("[<>:\"/\\\\|?*\\p{Cntrl}]", " ")
                 .replaceAll("\\s+", " ")
