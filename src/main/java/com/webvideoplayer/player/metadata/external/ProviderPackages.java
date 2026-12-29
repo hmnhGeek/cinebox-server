@@ -19,8 +19,11 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Uploaded providers, kept encrypted (AES-256-GCM) as one file each, "id.cbp". The key
@@ -95,6 +98,23 @@ final class ProviderPackages {
             Files.move(file(id), root.resolve(id + ".previous-" + when + EXTENSION));
         }
         Files.move(temp, file(id), StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    /** Deletes a provider's package and the older ones kept beside it. */
+    void delete(String id) throws IOException {
+        Pattern mine = Pattern.compile(Pattern.quote(id)
+                + "(\\.previous-\\d{8}-\\d{6}-\\d{3})?" + Pattern.quote(EXTENSION));
+        List<Path> packages;
+
+        try (Stream<Path> files = Files.list(root)) {
+            packages = files
+                    .filter(f -> mine.matcher(f.getFileName().toString()).matches())
+                    .filter(f -> Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS))
+                    .toList();
+        }
+        for (Path file : packages) {
+            Files.delete(file);
+        }
     }
 
     ProviderSource source(String id) {

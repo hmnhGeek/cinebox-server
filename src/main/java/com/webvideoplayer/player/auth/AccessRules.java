@@ -240,6 +240,7 @@ public final class AccessRules {
         admin("GET /api/v1/movies/add/picture");
         admin("GET /api/v1/metadata-providers");
         admin("POST /api/v1/metadata-providers");
+        admin("DELETE /api/v1/metadata-providers/{id}");
         admin("POST /api/v1/metadata-providers/{id}/approve");
         admin("POST /api/v1/metadata-providers/{id}/disable");
         admin("PUT /api/v1/metadata-providers/{id}/settings");

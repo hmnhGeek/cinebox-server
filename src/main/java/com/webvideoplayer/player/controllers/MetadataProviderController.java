@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -105,6 +106,29 @@ public class MetadataProviderController {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "CineBox couldn't save that provider.");
         }
+    }
+
+    /** Deletes an added provider; its settings and data only when asked. */
+    @DeleteMapping("/{id}")
+    public Providers remove(@PathVariable String id,
+                            @RequestParam(defaultValue = "false") boolean data,
+                            HttpServletRequest request) {
+        if (!LocalRequest.fromThisComputer(request)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Remove providers on the computer CineBox runs on.");
+        }
+        try {
+            if (!catalog.uninstall(id, data)) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such provider.");
+            }
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
+                    "CineBox couldn't remove all of that provider. Close anything using it and try again.");
+        }
+        failedTests.remove(id);
+        return list(request);
     }
 
     @PostMapping("/{id}/approve")

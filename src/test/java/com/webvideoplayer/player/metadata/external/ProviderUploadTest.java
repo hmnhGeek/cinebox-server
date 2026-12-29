@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -48,6 +49,9 @@ class ProviderUploadTest {
         providers = temp.resolve("providers");
 
         ApplicationSettingRepository settings = mock(ApplicationSettingRepository.class);
+        when(settings.findAll()).thenAnswer(call -> List.copyOf(saved.values()));
+        doAnswer(call -> saved.remove(call.<ApplicationSetting>getArgument(0).getKey()))
+                .when(settings).delete(any());
         when(settings.findById(anyString()))
                 .thenAnswer(call -> Optional.ofNullable(saved.get(call.<String>getArgument(0))));
         when(settings.save(any())).thenAnswer(call -> {
@@ -125,6 +129,43 @@ class ProviderUploadTest {
         assertFalse(Files.exists(copy));
         assertEquals("a film", Files.readString(film));
         assertThrows(IllegalArgumentException.class, () -> runs.remove(films));
+    }
+
+    @Test
+    void removingDeletesEveryPackageAndKeepsSettingsUnlessAsked() throws IOException {
+        catalog.upload(sample("sample", "print('one')"));
+        catalog.upload(sample("sample", "print('two')"));
+        catalog.upload(sample("sample-two", "print('other')"));
+        saved.put("provider.sample.setting.apiKey",
+                new ApplicationSetting("provider.sample.setting.apiKey", "k"));
+        catalog.approve("sample", catalog.installed().stream()
+                .filter(p -> p.id().equals("sample")).findFirst().orElseThrow().fingerprint());
+
+        assertTrue(catalog.uninstall("sample", false));
+
+        assertEquals(1, count(providers));
+        assertFalse(saved.containsKey("provider.sample.approved"));
+        assertTrue(saved.containsKey("provider.sample.setting.apiKey"));
+        assertFalse(catalog.uninstall("sample", false));
+        assertFalse(catalog.uninstall("../providers", false));
+
+        catalog.upload(sample("sample", "print('one')"));
+        assertTrue(catalog.uninstall("sample", true));
+        assertFalse(saved.containsKey("provider.sample.setting.apiKey"));
+    }
+
+    @Test
+    void removingACopiedFolderRefusesWhileAVideoIsInIt() throws IOException {
+        Path folder = Files.createDirectories(providers.resolve("sample"));
+        Files.writeString(folder.resolve("provider.json"), manifest("sample"));
+        Path film = Files.writeString(folder.resolve("Film.MKV"), "a film");
+
+        assertThrows(IllegalArgumentException.class, () -> catalog.uninstall("sample", false));
+        assertTrue(Files.exists(folder.resolve("provider.json")));
+
+        Files.move(film, temp.resolve("Film.MKV"));
+        assertTrue(catalog.uninstall("sample", false));
+        assertFalse(Files.exists(folder));
     }
 
     private static String manifest(String id) {

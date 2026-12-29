@@ -1,5 +1,8 @@
 package com.webvideoplayer.player.metadata.external;
 
+import java.util.stream.Stream;
+import java.util.Locale;
+import com.webvideoplayer.player.services.impl.MovieImportService;
 import com.webvideoplayer.player.entities.ApplicationSetting;
 import com.webvideoplayer.player.metadata.MetadataProvider;
 import com.webvideoplayer.player.repositories.ApplicationSettingRepository;
@@ -148,6 +151,68 @@ public class ProviderCatalog {
         return manifest.id();
     }
 
+    /**
+     * Deletes an installed provider for good: its uploaded packages, or the folder it
+     * was copied in as. Its approval goes too, so adding it again asks again.
+     *
+     * @param withData also delete its saved settings and its data folder
+     * @return false when no such provider is installed
+     * @throws IllegalArgumentException when a folder holds videos, which are never deleted
+     */
+    public synchronized boolean uninstall(String id, boolean withData) throws IOException {
+        // Only a name the listing itself produced is ever turned into a path.
+        Optional<Installed> found = find(id);
+        if (found.isEmpty()) {
+            return false;
+        }
+
+        Path folder = root.resolve(id);
+        Path data = root.resolveSibling("provider-data").resolve(id);
+        boolean copied = Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS);
+
+        // Look at everything first, so a refusal leaves all of it in place.
+        if (copied) {
+            refuseVideos(folder);
+        }
+        if (withData && Files.isDirectory(data, LinkOption.NOFOLLOW_LINKS)) {
+            refuseVideos(data);
+        }
+
+        if (copied) {
+            LinkSafeDelete.tree(folder);
+        } else {
+            packages.delete(id);
+        }
+
+        remove(approvalKey(id));
+        running.remove(id);
+
+        if (withData) {
+            String prefix = settingKey(id, "");
+            settingsRepository.findAll().stream()
+                    .filter(s -> s.getKey().startsWith(prefix))
+                    .toList()
+                    .forEach(settingsRepository::delete);
+            if (Files.isDirectory(data, LinkOption.NOFOLLOW_LINKS)) {
+                LinkSafeDelete.tree(data);
+            }
+        }
+
+        return true;
+    }
+
+    private void refuseVideos(Path folder) throws IOException {
+        try (Stream<Path> files = Files.walk(folder)) {
+            if (files.anyMatch(file -> {
+                String name = String.valueOf(file.getFileName()).toLowerCase(Locale.ROOT);
+                return MovieImportService.VIDEO_EXTENSIONS.stream().anyMatch(name::endsWith);
+            })) {
+                throw new IllegalArgumentException("There is a video file in " + folder
+                        + ". CineBox won't delete videos; move it out first.");
+            }
+        }
+    }
+
     /** Approves the files with this fingerprint. False when they have changed since. */
     public boolean approve(String id, String fingerprint) {
         Optional<Installed> current = find(id);
@@ -294,11 +359,11 @@ public class ProviderCatalog {
                     ProviderZip.read(zip).get(ProviderManifest.FILE_NAME), Map.class));
             return manifest.id().equals(id)
                     ? described(id, manifest, ProviderZip.fingerprint(zip), true)
-                    : invalid(id, "The package is not named after its id");
+                    : invalidPackage(id, "The package is not named after its id");
         } catch (IOException | ProviderManifest.Invalid e) {
-            return invalid(id, e.getMessage());
+            return invalidPackage(id, e.getMessage());
         } catch (RuntimeException e) {
-            return invalid(id, "The package can't be read");
+            return invalidPackage(id, "The package can't be read");
         }
     }
 
@@ -315,6 +380,10 @@ public class ProviderCatalog {
             return new Installed(name, status,
                     changed ? "Its files have changed since you approved it." : null,
                     manifest, fingerprint, uploaded);
+    }
+
+    private Installed invalidPackage(String id, String problem) {
+        return new Installed(id, Status.INVALID, problem, null, null, true);
     }
 
     private Installed invalid(String id, String problem) {

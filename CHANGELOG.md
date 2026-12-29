@@ -4,6 +4,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+- An added provider can be removed (`DELETE /api/v1/metadata-providers/{id}`, on the CineBox computer only). Its uploaded packages or copied folder are deleted; its settings and data only when asked. A folder holding a video file is left alone.
+
 ### Added
 - A provider can be uploaded as a .zip (`POST /api/v1/metadata-providers`, on the CineBox computer only). It is kept encrypted (AES-256-GCM, one `.cbp` file) and unpacked only while it runs.
 - Metadata providers can be listed, approved, set up and tested (`/api/v1/metadata-providers`, administrators; approving only on the CineBox computer). "Add film" takes a provider and extra search fields. Providers can return extra details, written to the NFO as `cineboxextra` and kept in the new table `media_extra_details`; editing details never removes them. TMDB can also be searched by ID or page address.
