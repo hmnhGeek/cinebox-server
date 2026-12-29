@@ -1,6 +1,7 @@
 
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.db.WriteTurns;
 import com.webvideoplayer.player.dto.MediaTechnicalInfoDTO;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.entities.MediaTechnicalInfo;
@@ -28,6 +29,7 @@ public class MediaTechnicalInfoService {
     private final MediaFilePathResolver pathResolver;
     private final MediaTechnicalInfoWorker worker;
     private final TechnicalInfoJobRegistry jobRegistry;
+    private final WriteTurns turns;
 
     public MediaTechnicalInfoDTO getTechnicalInfo(String mediaItemId) {
 
@@ -103,7 +105,7 @@ public class MediaTechnicalInfoService {
                 if (statusNeedsRepair) {
                     info.setStatus(TechnicalInfoStatus.COMPLETED);
                     info.setLastError(null);
-                    technicalInfoRepository.saveAndFlush(info);
+                    turns.inTurn(() -> technicalInfoRepository.saveAndFlush(info));
                 }
 
                 jobRegistry.unregister(mediaItemId);
@@ -114,7 +116,7 @@ public class MediaTechnicalInfoService {
             info.setStatus(TechnicalInfoStatus.QUEUED);
             info.setLastError(null);
 
-            technicalInfoRepository.saveAndFlush(info);
+            turns.inTurn(() -> technicalInfoRepository.saveAndFlush(info));
 
             try {
                 worker.extractAsync(mediaItemId);
@@ -137,7 +139,7 @@ public class MediaTechnicalInfoService {
                     );
                 }
 
-                technicalInfoRepository.saveAndFlush(info);
+                turns.inTurn(() -> technicalInfoRepository.saveAndFlush(info));
 
                 jobRegistry.unregister(mediaItemId);
             }

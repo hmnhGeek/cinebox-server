@@ -4,6 +4,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+- Fixed: saving a bookmark could fail while CineBox was still reading film details after a sync.
 - New `GET /api/v1/photos/collections/{id}/albums`: every album of a collection, for choosing one by name.
 - Bookmarks have a picture, cut from the film when the page asks for it. Nothing is saved to disk.
 

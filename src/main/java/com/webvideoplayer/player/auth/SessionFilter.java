@@ -30,6 +30,10 @@ public class SessionFilter extends OncePerRequestFilter {
     /** Adding or removing a collection, but not the long jobs under it. */
     private static final Pattern COLLECTION = Pattern.compile("/api/v1/collections(/[0-9a-fA-F-]{36})?");
 
+    /** Saving, renaming or removing a bookmark. */
+    private static final Pattern BOOKMARK =
+            Pattern.compile("/api/v1/(media-items/[^/]+/bookmarks|bookmarks/[^/]+)");
+
     private final AuthService auth;
     private final WriteTurns turns;
 
@@ -78,7 +82,7 @@ public class SessionFilter extends OncePerRequestFilter {
         return uri.startsWith("/api/v1/playback") || uri.startsWith("/api/v1/favorites")
                 || uri.startsWith("/api/v1/photos/favorites") || uri.startsWith("/api/v1/auth/")
                 || uri.startsWith("/api/v1/users") || uri.startsWith("/api/v1/settings")
-                || COLLECTION.matcher(uri).matches();
+                || COLLECTION.matcher(uri).matches() || BOOKMARK.matcher(uri).matches();
     }
 
     private static boolean changes(HttpServletRequest request) {
