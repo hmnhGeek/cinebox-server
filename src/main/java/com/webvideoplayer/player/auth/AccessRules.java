@@ -127,6 +127,7 @@ public final class AccessRules {
         member("GET /api/v1/media-items/{mediaItemId}/chapters", MEDIA);
         member("GET /api/v1/media-items/{mediaItemId}/bookmarks", MEDIA);
         member("POST /api/v1/media-items/{mediaItemId}/bookmarks", MEDIA);
+        member("GET /api/v1/bookmarks/{bookmarkId}/frame");
         member("PUT /api/v1/bookmarks/{bookmarkId}");
         member("DELETE /api/v1/bookmarks/{bookmarkId}");
 

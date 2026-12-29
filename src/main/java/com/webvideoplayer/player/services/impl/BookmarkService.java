@@ -39,6 +39,16 @@ public class BookmarkService {
                 .toList();
     }
 
+    public record Moment(String bookmarkId, String mediaItemId, long positionSeconds) {
+    }
+
+    /** Where one of this person's bookmarks points, if it is within reach now. */
+    @Transactional(readOnly = true)
+    public Moment moment(String bookmarkId) {
+        MediaBookmark bookmark = require(bookmarkId);
+        return new Moment(bookmark.getId(), bookmark.getMediaItem().getId(), bookmark.getPositionSeconds());
+    }
+
     public Bookmark add(String mediaItemId, Long positionSeconds, String note) {
         if (positionSeconds == null || positionSeconds < 0 || positionSeconds > MAX_SECONDS) {
             throw badRequest("Choose a moment in the video.");

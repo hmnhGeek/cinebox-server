@@ -380,6 +380,7 @@ class AccessTest {
                 .replace("{genreId}", side.genre())
                 .replace("{studioId}", side.studio())
                 .replace("{tagId}", side.tag())
+                .replace("{bookmarkId}", "missing")
                 .replace("{imageId}", "missing")
                 .replace("{playlistId}", adminPlaylist)
                 .replace("{pictureId}", "missing")
