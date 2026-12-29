@@ -34,10 +34,10 @@ public class AddMovieController {
     public record SearchRequest(String path, String collectionId, String title, Integer year) {
     }
 
-    public record ConfirmRequest(String token, Long tmdbId) {
+    public record ConfirmRequest(String token, String id) {
     }
 
-    /** Step 1: check the file and offer TMDB matches. Nothing is touched on disk. */
+    /** Step 1: check the file and offer matches. Nothing is touched on disk. */
     @PostMapping("/search")
     public ImportPlan search(@RequestBody SearchRequest request) {
         String path = request.path() == null ? "" : unquote(request.path().trim());
@@ -63,10 +63,10 @@ public class AddMovieController {
     /** Step 2: the user picked a match, so move the file and write its details. */
     @PostMapping("/confirm")
     public Map<String, String> confirm(@RequestBody ConfirmRequest request) {
-        if (request.token() == null || request.tmdbId() == null) {
+        if (request.token() == null || request.id() == null) {
             throw badRequest("Choose a film first.");
         }
-        MovieImportService.Outcome outcome = movieImportService.add(request.token(), request.tmdbId());
+        MovieImportService.Outcome outcome = movieImportService.add(request.token(), request.id());
         if (!outcome.added()) {
             throw badRequest(outcome.message());
         }

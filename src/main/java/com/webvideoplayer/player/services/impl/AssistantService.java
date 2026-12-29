@@ -298,7 +298,7 @@ public class AssistantService {
 
         if (request == null
                 || request.token() == null
-                || request.tmdbId() == null) {
+                || request.id() == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Missing import details"
@@ -307,7 +307,7 @@ public class AssistantService {
 
         return movieImportService.confirm(
                 request.token(),
-                request.tmdbId()
+                request.id()
         );
     }
 

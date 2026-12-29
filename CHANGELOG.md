@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Changed
+- Film details now come through a metadata provider interface, with TMDB as the built-in provider. Nothing works differently. The import confirm requests (`/api/v1/movies/add/confirm` and `/api/v1/assistant/import/confirm`) take the chosen match as `id` instead of `tmdbId`. No schema change.
+
 ## 2.5.0 - 2026-12-28
 
 ### Removed

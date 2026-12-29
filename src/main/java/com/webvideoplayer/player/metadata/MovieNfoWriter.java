@@ -1,6 +1,5 @@
-package com.webvideoplayer.player.tmdb;
+package com.webvideoplayer.player.metadata;
 
-import com.webvideoplayer.player.tmdb.TmdbMovie.CastMember;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -24,11 +23,12 @@ import java.nio.file.StandardCopyOption;
  * already reads. Never overwrites an existing file.
  */
 @Component
-public class TmdbNfoWriter {
+public class MovieNfoWriter {
 
     public static final String FILE_NAME = "movie.nfo";
 
-    public Path write(Path movieFolder, TmdbMovie movie) throws IOException {
+    public Path write(Path movieFolder, String providerId, MovieDetails movie)
+            throws IOException {
         Path nfo = movieFolder.resolve(FILE_NAME);
 
         if (Files.exists(nfo)) {
@@ -47,35 +47,39 @@ public class TmdbNfoWriter {
 
             add(document, root, "title", movie.title());
             add(document, root, "originaltitle", movie.originalTitle());
-            add(document, root, "sorttitle", movie.title());
+            add(document, root, "sorttitle", movie.sortTitle());
             add(document, root, "year",
                     movie.year() == null ? null : movie.year().toString());
-            add(document, root, "premiered", movie.releaseDate());
+            add(document, root, "premiered", movie.premiered());
             add(document, root, "releasedate", movie.releaseDate());
             add(document, root, "runtime",
                     movie.runtimeMinutes() == null
                             ? null
                             : movie.runtimeMinutes().toString());
-            add(document, root, "plot", movie.overview());
-            add(document, root, "outline", movie.overview());
-            add(document, root, "country", movie.countryName());
-            add(document, root, "originalcountry", movie.countryCode());
+            add(document, root, "plot", movie.plot());
+            add(document, root, "outline", movie.outline());
+            add(document, root, "country", movie.country());
+            add(document, root, "originalcountry", movie.originalCountry());
             add(document, root, "language", movie.language());
-            add(document, root, "website", movie.homepage());
-            add(document, root, "mpaa", movie.certification());
+            add(document, root, "website", movie.website());
+            add(document, root, "mpaa", movie.mpaa());
 
-            Element tmdbId = add(
-                    document, root, "uniqueid", Long.toString(movie.id())
-            );
-            tmdbId.setAttribute("type", "tmdb");
-            tmdbId.setAttribute("default", "true");
+            Element ownId = add(document, root, "uniqueid", movie.id());
 
-            Element imdbId =
-                    add(document, root, "uniqueid", movie.imdbId());
-
-            if (imdbId != null) {
-                imdbId.setAttribute("type", "imdb");
+            if (ownId != null) {
+                ownId.setAttribute("type", providerId);
+                ownId.setAttribute("default", "true");
             }
+
+            movie.externalIds().forEach((type, value) -> {
+                Element other = type.equals(providerId)
+                        ? null
+                        : add(document, root, "uniqueid", value);
+
+                if (other != null) {
+                    other.setAttribute("type", type);
+                }
+            });
 
             add(document, root, "rating",
                     movie.rating() == null ? null : movie.rating().toString());
@@ -87,9 +91,9 @@ public class TmdbNfoWriter {
             movie.studios().forEach(v -> add(document, root, "studio", v));
             movie.directors().forEach(v -> add(document, root, "director", v));
             movie.writers().forEach(v -> add(document, root, "writer", v));
-            movie.keywords().forEach(v -> add(document, root, "tag", v));
+            movie.tags().forEach(v -> add(document, root, "tag", v));
 
-            for (CastMember member : movie.cast()) {
+            for (MovieDetails.Actor member : movie.actors()) {
                 Element actor = document.createElement("actor");
                 add(document, actor, "name", member.name());
                 add(document, actor, "role", member.role());
