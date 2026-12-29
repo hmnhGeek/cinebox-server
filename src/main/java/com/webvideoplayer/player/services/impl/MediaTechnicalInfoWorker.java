@@ -1,6 +1,7 @@
 
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.db.WriteTurns;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.entities.MediaTechnicalInfo;
 import com.webvideoplayer.player.enums.TechnicalInfoStatus;
@@ -26,6 +27,7 @@ public class MediaTechnicalInfoWorker {
     private final MediaFilePathResolver pathResolver;
     private final FFprobeService ffprobeService;
     private final TechnicalInfoJobRegistry jobRegistry;
+    private final WriteTurns turns;
 
     @Async("technicalInfoExecutor")
     public void extractAsync(String mediaItemId) {
@@ -46,7 +48,7 @@ public class MediaTechnicalInfoWorker {
             info.setStatus(TechnicalInfoStatus.PROCESSING);
             info.setLastError(null);
 
-            technicalInfoRepository.save(info);
+            turns.inTurn(() -> technicalInfoRepository.save(info));
 
             Path videoPath = pathResolver.resolve(mediaItem);
 
@@ -104,7 +106,7 @@ public class MediaTechnicalInfoWorker {
             info.setStatus(TechnicalInfoStatus.COMPLETED);
             info.setLastError(null);
 
-            technicalInfoRepository.save(info);
+            turns.inTurn(() -> technicalInfoRepository.save(info));
 
             log.info(
                     "Technical information extraction completed for media item {}",
@@ -161,7 +163,7 @@ public class MediaTechnicalInfoWorker {
                             info.setLastError(safeErrorMessage(exception));
                         }
 
-                        technicalInfoRepository.save(info);
+                        turns.inTurn(() -> technicalInfoRepository.save(info));
                     });
 
         } catch (Exception persistenceException) {

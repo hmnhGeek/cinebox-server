@@ -28,6 +28,16 @@ public class WriteTurns {
         turns.lock();
     }
 
+    /** Runs one short write when its turn comes. */
+    public void inTurn(Runnable write) {
+        turns.lock();
+        try {
+            write.run();
+        } finally {
+            turns.unlock();
+        }
+    }
+
     public void release() {
         turns.unlock();
     }
