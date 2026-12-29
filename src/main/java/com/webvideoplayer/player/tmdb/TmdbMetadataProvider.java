@@ -1,6 +1,7 @@
 package com.webvideoplayer.player.tmdb;
 
 import com.webvideoplayer.player.metadata.MetadataProvider;
+import com.webvideoplayer.player.metadata.MetadataProviderException;
 import com.webvideoplayer.player.metadata.MovieDetails;
 import com.webvideoplayer.player.metadata.SearchQuery;
 import com.webvideoplayer.player.metadata.SearchResult;
@@ -12,11 +13,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** TMDB as a metadata provider. Built in, and uses the key saved in Settings. */
 @Component
 @RequiredArgsConstructor
 public class TmdbMetadataProvider implements MetadataProvider {
+
+    private static final Pattern TMDB_ID = Pattern.compile(
+            "(?:(?:https?://)?(?:www\\.)?themoviedb\\.org/movie/)?(\\d{1,12})(?:[-/?#].*)?");
 
     private final TmdbSettingsService settings;
     private final TmdbClient client;
@@ -36,11 +42,15 @@ public class TmdbMetadataProvider implements MetadataProvider {
         return settings.getApiKey().isPresent()
                 ? Optional.empty()
                 : Optional.of("Adding a film needs a TMDB API key. Add it in "
-                        + "Settings under AI Assistant, then try again.");
+                        + "Settings under Metadata providers, then try again.");
     }
 
     @Override
     public List<SearchResult> search(SearchQuery query) {
+        if (query.itemId() != null) {
+            return List.of(byId(query.itemId()));
+        }
+
         return client.search(apiKey(), query.title(), query.year()).stream()
                 .map(match -> new SearchResult(
                         Long.toString(match.id()),
@@ -50,6 +60,19 @@ public class TmdbMetadataProvider implements MetadataProvider {
                         match.overview(),
                         null))
                 .toList();
+    }
+
+    private SearchResult byId(String asked) {
+        Matcher id = TMDB_ID.matcher(asked.trim());
+
+        if (!id.matches()) {
+            throw new MetadataProviderException(MetadataProviderException.Code.NOT_FOUND,
+                    "That isn't a TMDB movie ID or page address");
+        }
+
+        TmdbMovie movie = client.details(apiKey(), Long.parseLong(id.group(1)));
+        return new SearchResult(Long.toString(movie.id()), movie.title(), null,
+                movie.year(), movie.overview(), null);
     }
 
     @Override
@@ -103,6 +126,7 @@ public class TmdbMetadataProvider implements MetadataProvider {
                         .toList(),
                 movie.keywords(),
                 movie.posterPath(),
-                movie.backdropPath());
+                movie.backdropPath(),
+                List.of());
     }
 }

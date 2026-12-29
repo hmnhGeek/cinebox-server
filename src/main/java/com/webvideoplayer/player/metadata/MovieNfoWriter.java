@@ -101,6 +101,14 @@ public class MovieNfoWriter {
                 root.appendChild(actor);
             }
 
+            // Attributes only, so that a library scan cannot read them as other fields.
+            for (ExtraDetail detail : movie.extra()) {
+                Element extra = document.createElement("cineboxextra");
+                extra.setAttribute("label", detail.label());
+                extra.setAttribute("value", detail.value());
+                root.appendChild(extra);
+            }
+
             Transformer transformer =
                     TransformerFactory.newInstance().newTransformer();
             transformer.setOutputProperty(OutputKeys.INDENT, "yes");

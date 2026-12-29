@@ -178,6 +178,12 @@ public class ProcessRunner {
     private void stop(Process process) {
         process.descendants().forEach(ProcessHandle::destroyForcibly);
         process.destroyForcibly();
+        try {
+            // Windows keeps its files locked until it has gone.
+            process.waitFor(5, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /* Drains a stream on its own thread, so a full pipe never stalls the provider. */

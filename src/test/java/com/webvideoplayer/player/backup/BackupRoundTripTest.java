@@ -52,6 +52,7 @@ class BackupRoundTripTest {
         r.add("cinebox.database.key-file", () -> DIR.resolve("source-keys/db.key").toString());
         r.add("cinebox.person-profiles.storage.root", () -> DIR.resolve("source/person-profiles").toString());
         r.add("cinebox.person-profiles.storage.key-file", () -> DIR.resolve("source-keys/img.key").toString());
+        r.add("cinebox.providers.root", () -> DIR.resolve("source/providers").toString());
     }
 
     @Autowired BackupService backups;
@@ -112,6 +113,9 @@ class BackupRoundTripTest {
         Files.createDirectories(pictures);
         Files.writeString(pictures.resolve("profile.cbx"), "a sealed picture");
 
+        Path provider = Files.createDirectories(DIR.resolve("source/providers/sample"));
+        Files.writeString(provider.resolve("main.py"), "the program");
+
         BackupService.Made made = backups.create(PASSWORD);
         byte[] file = Files.readAllBytes(made.file());
 
@@ -146,6 +150,8 @@ class BackupRoundTripTest {
             assertTrue(r.next());
             assertEquals("Films", r.getString(1));
         }
+        assertEquals("the program", Files.readString(
+                other.database().resolveSibling("providers").resolve("sample/main.py")));
         assertEquals("a sealed picture",
                 Files.readString(other.folders().get("person-profiles").resolve("someone/profile.cbx")));
         try (var kept = Files.list(other.dataFolder())) {
@@ -188,6 +194,7 @@ class BackupRoundTripTest {
         folders.put("person-profiles", pictures);
         folders.put("studio-profiles", pictures.resolveSibling("studio-profiles"));
         folders.put("user-profiles", pictures.resolveSibling("user-profiles"));
+        folders.put("providers", layout.database().resolveSibling("providers"));
         return new BackupLayout(layout.database(), layout.encrypted(), layout.databaseKeyFile(),
                 layout.imageKeyFile(), folders);
     }

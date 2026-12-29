@@ -43,14 +43,20 @@ public class MediaMetadataManagementService {
     @Transactional(readOnly = true)
     public VideoMetadata getMetadata(String mediaItemId) {
 
-        MediaItem item = getMediaItem(mediaItemId);
+        return detailsOf(getMediaItem(mediaItemId));
+    }
 
-        return collectionService.mapToVideoMetadata(
+    /* One film with its extra details, which lists leave out. */
+    private VideoMetadata detailsOf(MediaItem item) {
+        VideoMetadata details = collectionService.mapToVideoMetadata(
                 item,
                 Path.of(item.getCollection().getFolder())
                         .toAbsolutePath()
                         .normalize()
         );
+        mediaMetadataRepository.findByMediaItem_Id(item.getId())
+                .ifPresent(saved -> details.setExtra(List.copyOf(saved.getExtra())));
+        return details;
     }
 
     @Transactional
@@ -67,18 +73,23 @@ public class MediaMetadataManagementService {
 
         MediaItem item = getMediaItem(mediaItemId);
 
+        // Shown in the form but not editable there, so whatever it sends back is ignored.
+        source.setExtra(null);
         applyMetadata(item, source);
 
         if (item.getCollection().kind().hasFolderPerMovie()) {
             markNfoPending(item);
         }
 
-        return collectionService.mapToVideoMetadata(
-                item,
-                Path.of(item.getCollection().getFolder())
-                        .toAbsolutePath()
-                        .normalize()
-        );
+        return detailsOf(item);
+    }
+
+    /* For details found by a provider and accepted by the user, extra details included. */
+    @Transactional
+    public void applyFound(String mediaItemId, VideoMetadata source) {
+        MediaItem item = getMediaItem(mediaItemId);
+        applyMetadata(item, source);
+        markNfoPending(item);
     }
 
     private static final int MOST_AT_ONCE = 500;
@@ -286,12 +297,7 @@ public class MediaMetadataManagementService {
 
         nfoStatusRepository.save(status);
 
-        return collectionService.mapToVideoMetadata(
-                item,
-                Path.of(item.getCollection().getFolder())
-                        .toAbsolutePath()
-                        .normalize()
-        );
+        return detailsOf(item);
     }
 
     private void applyMetadata(
@@ -326,6 +332,12 @@ public class MediaMetadataManagementService {
         metadata.setLanguage(trimToNull(source.getLanguage()));
         metadata.setMpaa(trimToNull(source.getMpaa()));
         metadata.setWebsite(trimToNull(source.getWebsite()));
+
+        // Absent means "leave as it is"; only reading the NFO brings a list.
+        if (source.getExtra() != null) {
+            metadata.getExtra().clear();
+            metadata.getExtra().addAll(source.getExtra());
+        }
 
         Map<String, Genre> genres = new LinkedHashMap<>();
 
@@ -704,6 +716,7 @@ public class MediaMetadataManagementService {
                 .language(nfo.language)
                 .mpaa(nfo.mpaa)
                 .website(nfo.website)
+                .extra(nfo.extra)
                 .build();
     }
 

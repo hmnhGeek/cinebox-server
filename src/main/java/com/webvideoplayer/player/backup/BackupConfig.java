@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.backup;
 
+import com.webvideoplayer.player.repositories.ApplicationSettingRepository;
 import com.webvideoplayer.player.auth.UserSessionRepository;
 import com.webvideoplayer.player.db.WriteTurns;
 import org.springframework.beans.factory.annotation.Value;
@@ -20,8 +21,12 @@ public class BackupConfig {
     private final Environment environment;
     private final UserSessionRepository sessions;
 
-    public BackupConfig(Environment environment, UserSessionRepository sessions) {
+    private final ApplicationSettingRepository settings;
+
+    public BackupConfig(Environment environment, UserSessionRepository sessions,
+                        ApplicationSettingRepository settings) {
         this.environment = environment;
+        this.settings = settings;
         this.sessions = sessions;
     }
 
@@ -37,6 +42,11 @@ public class BackupConfig {
         Path restored = BackupLayout.from(environment).dataFolder().resolve(RestoreApplier.RESTORED);
         if (Files.isRegularFile(restored)) {
             sessions.deleteAll();
+            // Restored provider code runs only once it has been looked at again.
+            settings.findAll().stream()
+                    .filter(s -> s.getKey().startsWith("provider.") && s.getKey().endsWith(".approved"))
+                    .toList()
+                    .forEach(settings::delete);
             Files.delete(restored);
         }
     }

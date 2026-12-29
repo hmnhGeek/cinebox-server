@@ -26,6 +26,12 @@ public record SearchQuery(
                 List.of(), List.of(), null, List.of(), List.of(), null, null);
     }
 
+    /** The same filters, for this file and these title and year. */
+    public SearchQuery forFile(String newTitle, Integer newYear, String newFileName) {
+        return new SearchQuery(newTitle, newYear, newFileName, itemId, code,
+                actors, directors, studio, genres, tags, country, language);
+    }
+
     public SearchQuery withoutYear() {
         return new SearchQuery(title, null, fileName, itemId, code,
                 actors, directors, studio, genres, tags, country, language);

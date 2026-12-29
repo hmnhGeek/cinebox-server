@@ -1,5 +1,8 @@
 package com.webvideoplayer.player.metadata.external;
 
+import java.util.stream.Stream;
+import java.util.Locale;
+import com.webvideoplayer.player.services.impl.MovieImportService;
 import com.webvideoplayer.player.entities.ApplicationSetting;
 import com.webvideoplayer.player.metadata.MetadataProvider;
 import com.webvideoplayer.player.repositories.ApplicationSettingRepository;
@@ -49,7 +52,9 @@ public class ProviderCatalog {
             Status status,
             String problem,
             ProviderManifest manifest,
-            String fingerprint
+            String fingerprint,
+            /* Uploaded and kept encrypted, rather than a folder copied in. */
+            boolean uploaded
     ) {
     }
 
@@ -58,6 +63,8 @@ public class ProviderCatalog {
     private final ProviderImages images;
     private final ObjectMapper json;
     private final Path root;
+
+    private final ProviderPackages packages;
 
     /* Kept between calls, so that the cache, spacing and pauses hold. */
     private final Map<String, ExternalMetadataProvider> running = new ConcurrentHashMap<>();
@@ -76,6 +83,10 @@ public class ProviderCatalog {
         this.images = images;
         this.json = json;
         this.root = Path.of(root).toAbsolutePath().normalize();
+
+        RunFolders runs = new RunFolders(this.root.resolveSibling("provider-run"));
+        runs.removeLeftovers();
+        this.packages = new ProviderPackages(settingsRepository, this.root, runs);
     }
 
     public List<Installed> installed() {
@@ -90,6 +101,16 @@ public class ProviderCatalog {
                 if (Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)
                         && Files.exists(folder.resolve(ProviderManifest.FILE_NAME))) {
                     found.add(look(folder));
+                } else if (Files.isRegularFile(folder, LinkOption.NOFOLLOW_LINKS)) {
+                    String file = folder.getFileName().toString();
+                    // A dot before the extension marks a package set aside by a newer upload.
+                    String id = file.endsWith(ProviderPackages.EXTENSION)
+                            ? file.substring(0, file.length() - ProviderPackages.EXTENSION.length())
+                            : "";
+                    if (!id.isEmpty() && !id.contains(".")
+                            && !Files.exists(root.resolve(id), LinkOption.NOFOLLOW_LINKS)) {
+                        found.add(lookAtPackage(id));
+                    }
                 }
             }
         } catch (IOException e) {
@@ -98,6 +119,98 @@ public class ProviderCatalog {
 
         found.sort(Comparator.comparing(Installed::id));
         return found;
+    }
+
+    /**
+     * Keeps an uploaded provider, encrypted. Nothing runs until it is approved. A newer
+     * upload sets the older one aside and needs approving again.
+     *
+     * @return its id
+     * @throws IllegalArgumentException saying what is wrong with the package
+     */
+    public synchronized String upload(byte[] zip) throws IOException {
+        ProviderManifest manifest;
+
+        try {
+            Map<String, byte[]> files = ProviderZip.read(zip);
+            manifest = ProviderManifest.read(json.readValue(
+                    files.get(ProviderManifest.FILE_NAME), Map.class));
+        } catch (ProviderZip.Invalid | ProviderManifest.Invalid e) {
+            throw new IllegalArgumentException(e.getMessage() + ".");
+        } catch (IOException | RuntimeException e) {
+            throw new IllegalArgumentException("That isn't a .zip with a valid provider.json in it.");
+        }
+
+        if (Files.exists(root.resolve(manifest.id()), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalArgumentException("A folder for \"" + manifest.id()
+                    + "\" is already in the providers folder. Move it away first.");
+        }
+
+        packages.store(manifest.id(), zip);
+        running.remove(manifest.id());
+        return manifest.id();
+    }
+
+    /**
+     * Deletes an installed provider for good: its uploaded packages, or the folder it
+     * was copied in as. Its approval goes too, so adding it again asks again.
+     *
+     * @param withData also delete its saved settings and its data folder
+     * @return false when no such provider is installed
+     * @throws IllegalArgumentException when a folder holds videos, which are never deleted
+     */
+    public synchronized boolean uninstall(String id, boolean withData) throws IOException {
+        // Only a name the listing itself produced is ever turned into a path.
+        Optional<Installed> found = find(id);
+        if (found.isEmpty()) {
+            return false;
+        }
+
+        Path folder = root.resolve(id);
+        Path data = root.resolveSibling("provider-data").resolve(id);
+        boolean copied = Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS);
+
+        // Look at everything first, so a refusal leaves all of it in place.
+        if (copied) {
+            refuseVideos(folder);
+        }
+        if (withData && Files.isDirectory(data, LinkOption.NOFOLLOW_LINKS)) {
+            refuseVideos(data);
+        }
+
+        if (copied) {
+            LinkSafeDelete.tree(folder);
+        } else {
+            packages.delete(id);
+        }
+
+        remove(approvalKey(id));
+        running.remove(id);
+
+        if (withData) {
+            String prefix = settingKey(id, "");
+            settingsRepository.findAll().stream()
+                    .filter(s -> s.getKey().startsWith(prefix))
+                    .toList()
+                    .forEach(settingsRepository::delete);
+            if (Files.isDirectory(data, LinkOption.NOFOLLOW_LINKS)) {
+                LinkSafeDelete.tree(data);
+            }
+        }
+
+        return true;
+    }
+
+    private void refuseVideos(Path folder) throws IOException {
+        try (Stream<Path> files = Files.walk(folder)) {
+            if (files.anyMatch(file -> {
+                String name = String.valueOf(file.getFileName()).toLowerCase(Locale.ROOT);
+                return MovieImportService.VIDEO_EXTENSIONS.stream().anyMatch(name::endsWith);
+            })) {
+                throw new IllegalArgumentException("There is a video file in " + folder
+                        + ". CineBox won't delete videos; move it out first.");
+            }
+        }
     }
 
     /** Approves the files with this fingerprint. False when they have changed since. */
@@ -149,6 +262,18 @@ public class ProviderCatalog {
         }
     }
 
+    /** What has been saved for a provider's settings, by key. Includes secrets. */
+    public Map<String, String> savedSettings(ProviderManifest manifest) {
+        Map<String, String> saved = new LinkedHashMap<>();
+        manifest.settings().forEach(setting -> value(settingKey(manifest.id(), setting.key()))
+                .ifPresent(found -> saved.put(setting.key(), found)));
+        return saved;
+    }
+
+    public Path folder() {
+        return root;
+    }
+
     /** An approved provider, whether or not it still needs setting up. */
     public Optional<MetadataProvider> provider(String id) {
         return external(id).map(found -> found);
@@ -180,7 +305,7 @@ public class ProviderCatalog {
 
         return Optional.of(running.computeIfAbsent(id, key -> new ExternalMetadataProvider(
                 found.manifest(),
-                root.resolve(id),
+                found.uploaded() ? packages.source(id) : ProviderSource.folder(root.resolve(id)),
                 // Beside the providers, so what a provider saves never changes its fingerprint.
                 root.resolveSibling("provider-data").resolve(id),
                 fingerprint,
@@ -220,22 +345,49 @@ public class ProviderCatalog {
                         + manifest.id() + "\"");
             }
 
-            String fingerprint = ProviderFiles.fingerprint(folder);
-            Status status = !value(approvalKey(name)).map(fingerprint::equals).orElse(false)
-                    ? Status.DISABLED
-                    : settingsFor(manifest).missing().isEmpty()
-                    ? Status.READY
-                    : Status.NEEDS_SETUP;
-
-            return new Installed(name, status, null, manifest, fingerprint);
+            return described(name, manifest, ProviderFiles.fingerprint(folder), false);
 
         } catch (IOException e) {
             return invalid(name, e.getMessage());
         }
     }
 
+    private Installed lookAtPackage(String id) {
+        try {
+            byte[] zip = packages.open(id);
+            ProviderManifest manifest = ProviderManifest.read(json.readValue(
+                    ProviderZip.read(zip).get(ProviderManifest.FILE_NAME), Map.class));
+            return manifest.id().equals(id)
+                    ? described(id, manifest, ProviderZip.fingerprint(zip), true)
+                    : invalidPackage(id, "The package is not named after its id");
+        } catch (IOException | ProviderManifest.Invalid e) {
+            return invalidPackage(id, e.getMessage());
+        } catch (RuntimeException e) {
+            return invalidPackage(id, "The package can't be read");
+        }
+    }
+
+    private Installed described(String name, ProviderManifest manifest, String fingerprint,
+                                boolean uploaded) {
+            Optional<String> approval = value(approvalKey(name));
+            boolean changed = approval.isPresent() && !approval.get().equals(fingerprint);
+            Status status = !approval.map(fingerprint::equals).orElse(false)
+                    ? Status.DISABLED
+                    : settingsFor(manifest).missing().isEmpty()
+                    ? Status.READY
+                    : Status.NEEDS_SETUP;
+
+            return new Installed(name, status,
+                    changed ? "Its files have changed since you approved it." : null,
+                    manifest, fingerprint, uploaded);
+    }
+
+    private Installed invalidPackage(String id, String problem) {
+        return new Installed(id, Status.INVALID, problem, null, null, true);
+    }
+
     private Installed invalid(String id, String problem) {
-        return new Installed(id, Status.INVALID, problem, null, null);
+        return new Installed(id, Status.INVALID, problem, null, null, false);
     }
 
     private ExternalMetadataProvider.Settings settingsFor(ProviderManifest manifest) {

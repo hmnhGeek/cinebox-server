@@ -32,13 +32,13 @@ class AddMovieControllerTest {
     }
 
     private static AddMovieController.SearchRequest search(String path, String collectionId) {
-        return new AddMovieController.SearchRequest(path, collectionId, null, null);
+        return new AddMovieController.SearchRequest(path, collectionId, null, null, null, null);
     }
 
     @Test
     void takesAQuotedPathAsWindowsCopiesIt() {
         ImportPlan plan = new ImportPlan("t", "Heat.mkv", "Movies", List.of());
-        when(imports.prepare("D:\\Downloads\\Heat.mkv", List.of(movies), null, null, null))
+        when(imports.prepare("D:\\Downloads\\Heat.mkv", List.of(movies), null, null, null, null, null))
                 .thenReturn(new ChatResponse("", List.of(), "IMPORT_CONFIRM", null, List.of(), plan));
 
         assertSame(plan, controller.search(search(" \"D:\\Downloads\\Heat.mkv\" ", "c1")));

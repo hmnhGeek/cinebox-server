@@ -1,5 +1,8 @@
 package com.webvideoplayer.player.backup;
 
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.FileVisitResult;
+import java.nio.file.SimpleFileVisitor;
 import com.webvideoplayer.player.db.DatabaseEncryption;
 import com.webvideoplayer.player.db.DatabaseKeyStore;
 import com.webvideoplayer.player.db.WriteTurns;
@@ -27,7 +30,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
-import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -284,8 +286,11 @@ public class BackupService {
                 || name.equals("images.key")
                 || layout.folders().keySet().stream().anyMatch(f -> name.startsWith("folders/" + f + "/"));
         Path target = staging.resolve(name).normalize();
-        // Only the parts listed in the layout, and never outside the staging folder.
-        if (!expected || !target.startsWith(staging) || name.endsWith("/")) {
+        // Only the parts listed in the layout, and never outside the one it names.
+        boolean inside = !name.startsWith("folders/") || layout.folders().keySet().stream()
+                .anyMatch(f -> name.startsWith("folders/" + f + "/")
+                        && target.startsWith(staging.resolve("folders").resolve(f)));
+        if (!expected || !inside || !target.startsWith(staging) || name.endsWith("/")) {
             throw new BackupException("This backup holds something this CineBox does not expect.");
         }
         Files.createDirectories(target.getParent());
@@ -322,9 +327,21 @@ public class BackupService {
             return;
         }
         List<Path> files = new ArrayList<>();
-        try (Stream<Path> walk = Files.walk(folder)) {
-            walk.filter(f -> Files.isRegularFile(f, LinkOption.NOFOLLOW_LINKS)).forEach(files::add);
-        }
+        Files.walkFileTree(folder, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes a) {
+                // A junction inside would pull whatever it points at into the backup.
+                return BackupFiles.isLink(a) ? FileVisitResult.SKIP_SUBTREE : FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes a) {
+                if (a.isRegularFile()) {
+                    files.add(file);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
         for (Path file : files) {
             add(zip, prefix + folder.relativize(file).toString().replace('\\', '/'), file);
         }

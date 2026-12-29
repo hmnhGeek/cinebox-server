@@ -36,6 +36,9 @@ public class VideoMetadata {
 
     private List<PersonDTO> directors;
     private List<PersonDTO> writers;
+
+    /* Read-only, from the NFO file. Filled where one film is read, not in lists. */
+    private List<com.webvideoplayer.player.metadata.ExtraDetail> extra;
     private List<TagDTO> tags;
     private List<ActorDTO> actors;
     private List<GenreDTO> genres;

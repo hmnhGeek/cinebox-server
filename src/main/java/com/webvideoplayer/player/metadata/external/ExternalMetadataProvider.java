@@ -54,7 +54,7 @@ class ExternalMetadataProvider implements MetadataProvider {
     }
 
     private final ProviderManifest manifest;
-    private final Path folder;
+    private final ProviderSource source;
     private final Path dataFolder;
     private final String approved;
     private final Supplier<Settings> settings;
@@ -78,7 +78,7 @@ class ExternalMetadataProvider implements MetadataProvider {
 
     ExternalMetadataProvider(
             ProviderManifest manifest,
-            Path folder,
+            ProviderSource source,
             Path dataFolder,
             String approved,
             Supplier<Settings> settings,
@@ -89,7 +89,7 @@ class ExternalMetadataProvider implements MetadataProvider {
             Sleeper sleeper
     ) {
         this.manifest = manifest;
-        this.folder = folder;
+        this.source = source;
         this.dataFolder = dataFolder;
         this.approved = approved;
         this.settings = settings;
@@ -274,8 +274,12 @@ class ExternalMetadataProvider implements MetadataProvider {
 
         ProcessRunner.Result result;
         try {
-            result = runner.run(manifest.command(), folder, dataFolder,
-                    json.writeValueAsBytes(request), timeout);
+            byte[] input = json.writeValueAsBytes(request);
+            result = source.withFiles(approved,
+                    folder -> runner.run(manifest.command(), folder, dataFolder, input, timeout));
+        } catch (IOException e) {
+            log.warn("Provider {} could not be prepared: {}", id(), e.toString());
+            throw new MetadataProviderException(Code.CRASHED, name() + " could not be started.");
         } catch (ProcessRunner.CrashedException e) {
             log.warn("Provider {} crashed: {}", id(), redact(e.log, current));
             throw new MetadataProviderException(Code.CRASHED, name() + " " + e.getMessage() + ".");
@@ -358,7 +362,7 @@ class ExternalMetadataProvider implements MetadataProvider {
 
     private boolean unchanged() {
         try {
-            return ProviderFiles.fingerprint(folder).equals(approved);
+            return source.fingerprint().equals(approved);
         } catch (IOException e) {
             return false;
         }

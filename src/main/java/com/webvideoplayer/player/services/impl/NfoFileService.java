@@ -1,10 +1,14 @@
 
 package com.webvideoplayer.player.services.impl;
 
+import java.util.Map;
+import java.util.LinkedHashMap;
+import com.webvideoplayer.player.metadata.MovieDetails;
 import com.webvideoplayer.player.dto.Actor;
 import com.webvideoplayer.player.dto.ActorDTO;
 import com.webvideoplayer.player.dto.NfoMetadata;
 import com.webvideoplayer.player.dto.VideoMetadata;
+import com.webvideoplayer.player.metadata.ExtraDetail;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import java.util.HashSet;
@@ -110,6 +114,8 @@ public class NfoFileService {
                 );
             }
 
+            metadata.extra = ExtraDetail.read(root);
+
             return metadata;
 
         } catch (Exception e) {
@@ -161,6 +167,99 @@ public class NfoFileService {
                     Element tag = document.createElement("tag");
                     tag.setTextContent(name);
                     root.appendChild(tag);
+                }
+            }
+
+            writeAtomically(document, nfoFile);
+
+        } catch (IOException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IOException("Failed to write NFO file: " + nfoFile, e);
+        }
+    }
+
+    /* Keeps the NFO file as it is under a ".previous-" name, which is not read as an NFO. */
+    public void keepCopy(Path movieFolder, String stamp) throws IOException {
+        Path nfoFile = findNfoFile(movieFolder);
+
+        if (nfoFile != null) {
+            Files.copy(nfoFile, nfoFile.resolveSibling(
+                    nfoFile.getFileName() + ".previous-" + stamp));
+        }
+    }
+
+    /* The first value of an element, or null when there is none to read. */
+    public String readFact(Path movieFolder, String name) {
+        try {
+            Path nfoFile = findNfoFile(movieFolder);
+            return nfoFile == null ? null : getChildValue(newDocumentBuilderFactory()
+                    .newDocumentBuilder().parse(nfoFile.toFile()).getDocumentElement(), name);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    public long changedAt(Path movieFolder) {
+        try {
+            Path nfoFile = findNfoFile(movieFolder);
+            return nfoFile == null ? 0 : Files.getLastModifiedTime(nfoFile).toMillis();
+        } catch (IOException e) {
+            return 0;
+        }
+    }
+
+    /*
+     * Writes what only a provider knows and Edit Metadata does not handle. A tagline or
+     * rating is replaced only when asked; the source's ID is added where there is none.
+     */
+    public void addFacts(Path movieFolder, String providerId, MovieDetails movie,
+                         boolean tagline, boolean rating, List<ExtraDetail> extra)
+            throws IOException {
+        Path nfoFile = findNfoFile(movieFolder);
+
+        if (nfoFile == null) {
+            throw new IOException("NFO file not found in: " + movieFolder);
+        }
+
+        try {
+            Document document = newDocumentBuilderFactory()
+                    .newDocumentBuilder()
+                    .parse(nfoFile.toFile());
+            Element root = document.getDocumentElement();
+
+            if (tagline && movie.tagline() != null) {
+                setChildValue(root, "tagline", movie.tagline());
+            }
+            if (rating && movie.rating() != null) {
+                setChildValue(root, "rating", movie.rating().toString());
+                if (movie.votes() != null) {
+                    setChildValue(root, "votes", movie.votes().toString());
+                }
+            }
+
+            Map<String, String> ids = new LinkedHashMap<>(movie.externalIds());
+            ids.put(providerId, movie.id());
+            Set<String> known = new HashSet<>();
+            getDirectChildElements(root, "uniqueid").forEach(id ->
+                    known.add(id.getAttribute("type").toLowerCase(Locale.ROOT)));
+            ids.forEach((type, value) -> {
+                if (value != null && !value.isBlank()
+                        && !known.contains(type.toLowerCase(Locale.ROOT))) {
+                    Element id = document.createElement("uniqueid");
+                    id.setAttribute("type", type);
+                    id.setTextContent(value);
+                    root.appendChild(id);
+                }
+            });
+
+            if (extra != null) {
+                getDirectChildElements(root, "cineboxextra").forEach(root::removeChild);
+                for (ExtraDetail detail : extra) {
+                    Element element = document.createElement("cineboxextra");
+                    element.setAttribute("label", detail.label());
+                    element.setAttribute("value", detail.value());
+                    root.appendChild(element);
                 }
             }
 

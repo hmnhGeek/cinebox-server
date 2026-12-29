@@ -102,6 +102,10 @@ public final class AccessRules {
         member("GET /api/v1/media-bar");
         member("GET /api/v1/media-items/{mediaItemId}/metadata", MEDIA);
         admin("PUT /api/v1/media-items/{mediaItemId}/metadata");
+        admin("POST /api/v1/media-items/{mediaItemId}/find-details/search");
+        admin("POST /api/v1/media-items/{mediaItemId}/find-details/preview");
+        admin("GET /api/v1/media-items/{mediaItemId}/find-details/picture");
+        admin("POST /api/v1/media-items/{mediaItemId}/find-details/apply");
         admin("POST /api/v1/media-items/bulk-details");
         admin("POST /api/v1/media-items/bulk-details/remove");
         admin("PUT /api/v1/collections/thumbnail");
@@ -237,6 +241,14 @@ public final class AccessRules {
         admin("POST /api/v1/assistant/import/confirm");
         admin("POST /api/v1/movies/add/search");
         admin("POST /api/v1/movies/add/confirm");
+        admin("GET /api/v1/movies/add/picture");
+        admin("GET /api/v1/metadata-providers");
+        admin("POST /api/v1/metadata-providers");
+        admin("DELETE /api/v1/metadata-providers/{id}");
+        admin("POST /api/v1/metadata-providers/{id}/approve");
+        admin("POST /api/v1/metadata-providers/{id}/disable");
+        admin("PUT /api/v1/metadata-providers/{id}/settings");
+        admin("POST /api/v1/metadata-providers/{id}/test");
         admin("GET /api/v1/assistant/tmdb");
         admin("PUT /api/v1/assistant/tmdb");
         admin("DELETE /api/v1/assistant/tmdb");
