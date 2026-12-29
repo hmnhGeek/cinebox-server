@@ -4,6 +4,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+- Bookmarks have a picture, cut from the film when the page asks for it. Nothing is saved to disk.
+
 - New `GET /api/v1/about`: the version and whether LAN mode is on, for the About section in Settings.
 
 - Backups include added metadata providers. After a restore each one must be approved again.
