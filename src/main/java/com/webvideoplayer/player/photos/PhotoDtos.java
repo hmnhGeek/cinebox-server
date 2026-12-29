@@ -120,6 +120,10 @@ public final class PhotoDtos {
             int photoCount, CoverDTO cover) {
     }
 
+    /** Every album of one collection; {@code reading} while the folders are still being read. */
+    public record AlbumListDTO(List<AlbumHit> albums, boolean reading) {
+    }
+
     public record PhotoHit(String collectionId, String collectionName, String path, String albumName,
             String imageId, String name) {
     }

@@ -23,6 +23,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import com.webvideoplayer.player.photos.PhotoDtos.AlbumListDTO;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -109,6 +110,14 @@ public class PhotoController {
     }
 
     // ---- browsing ----
+
+    @GetMapping("/collections/{id}/albums")
+    @Operation(summary = "List every album of a collection",
+            description = "All folders holding photos, at any depth, for choosing one by name. "
+                    + "reading is true while the collection is still being read; ask again for the rest.")
+    public AlbumListDTO albums(@PathVariable String id) {
+        return searchService.albums(id);
+    }
 
     /** The sub-folders and photo count of one folder inside a collection. */
     @GetMapping("/collections/{id}/browse")

@@ -1,5 +1,10 @@
 package com.webvideoplayer.player.photos;
 
+import com.webvideoplayer.player.photos.PhotoDtos.AlbumListDTO;
+import org.springframework.http.HttpStatus;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.Comparator;
 import com.webvideoplayer.player.photos.PhotoDtos.AlbumHit;
 import com.webvideoplayer.player.photos.PhotoDtos.CollectionDTO;
 import com.webvideoplayer.player.photos.PhotoDtos.CollectionHit;
@@ -212,6 +217,43 @@ public class PhotoSearchService {
     /** All the folders of one collection, waiting for them to be read if they never were or have moved. */
     List<Folder> folders(PhotoService.Root root) {
         return known(root, null).folders;
+    }
+
+    /**
+     * Every album of a collection the viewer may browse, for choosing one by name. The count
+     * takes in the folders below, as an album brings them with it.
+     */
+    public AlbumListDTO albums(String collectionId) {
+        PhotoService.Root root = photos.availableRoots().stream()
+                .filter(candidate -> candidate.collection().getId().equals(collectionId))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Not found"));
+        Known known = known(root, System.nanoTime() + PATIENCE.toNanos());
+        Map<String, Integer> totals = new HashMap<>();
+        Map<String, CoverDTO> covers = new HashMap<>();
+        // Parents come before their folders, so an album's own photo wins over one below it.
+        for (Folder folder : known.folders) {
+            CoverDTO cover = folder.photoNames.isEmpty() ? null
+                    : new CoverDTO(collectionId, folder.path, PhotoService.encode(folder.photoNames.get(0)));
+            for (String path = folder.path; !path.isEmpty(); path = parentOf(path)) {
+                totals.merge(path, folder.photoNames.size(), Integer::sum);
+                if (cover != null) {
+                    covers.putIfAbsent(path, cover);
+                }
+            }
+        }
+        String collectionName = root.collection().getName();
+        List<AlbumHit> albums = known.folders.stream()
+                .filter(folder -> !folder.isRoot)
+                .map(folder -> new AlbumHit(collectionId, collectionName, folder.path, folder.name,
+                        totals.getOrDefault(folder.path, 0), covers.get(folder.path)))
+                .sorted(Comparator.comparing(AlbumHit::path, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        return new AlbumListDTO(albums, known.stillReading);
+    }
+
+    private static String parentOf(String path) {
+        return path.substring(0, Math.max(0, path.lastIndexOf('/')));
     }
 
     /** Looks through everything, however long reading it takes. */
