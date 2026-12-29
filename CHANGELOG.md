@@ -4,6 +4,8 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+- New `GET /api/v1/about`: the version and whether LAN mode is on, for the About section in Settings.
+
 - Backups include added metadata providers. After a restore each one must be approved again.
 
 - A guide to writing metadata providers, a template and a Wikidata example, in `examples/providers`.

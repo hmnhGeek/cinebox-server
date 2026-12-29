@@ -65,6 +65,7 @@ public final class AccessRules {
         admin("GET /api/v1/users/{id}/avatar");
         admin("PUT /api/v1/users/{id}/avatar");
         admin("DELETE /api/v1/users/{id}/avatar");
+        member("GET /api/v1/about");
         member("GET /api/v1/auth/avatar");
         member("PUT /api/v1/auth/avatar");
         member("DELETE /api/v1/auth/avatar");
