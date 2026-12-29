@@ -1,0 +1,13 @@
+{
+  "id": "my-provider",
+  "name": "My provider",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "command": ["python", "main.py"],
+  "kinds": ["movie"],
+  "searchFields": ["title", "year", "id"],
+  "settings": [
+    { "key": "apiKey", "label": "API key", "type": "secret", "help": "Leave empty if your source needs none." }
+  ],
+  "limits": { "minIntervalMs": 1000 }
+}

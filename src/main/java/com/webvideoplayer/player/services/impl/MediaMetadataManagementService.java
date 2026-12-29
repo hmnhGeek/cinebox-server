@@ -84,6 +84,14 @@ public class MediaMetadataManagementService {
         return detailsOf(item);
     }
 
+    /* For details found by a provider and accepted by the user, extra details included. */
+    @Transactional
+    public void applyFound(String mediaItemId, VideoMetadata source) {
+        MediaItem item = getMediaItem(mediaItemId);
+        applyMetadata(item, source);
+        markNfoPending(item);
+    }
+
     private static final int MOST_AT_ONCE = 500;
 
     /*

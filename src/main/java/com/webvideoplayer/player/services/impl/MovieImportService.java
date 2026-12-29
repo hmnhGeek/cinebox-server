@@ -394,7 +394,8 @@ public class MovieImportService {
         }
 
         writeImage(folder, "poster", poster, notes, "poster");
-        writeImage(folder, "thumbnail", backdrop, notes, "backdrop");
+        // "thumbnail" is the picture CineBox shows, so a poster stands in for a missing backdrop.
+        writeImage(folder, "thumbnail", backdrop != null ? backdrop : poster, notes, "backdrop");
 
         try {
             nfoWriter.write(folder, provider.id(), movie);

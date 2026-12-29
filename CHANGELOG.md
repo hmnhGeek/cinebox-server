@@ -4,6 +4,13 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+- Backups include added metadata providers. After a restore each one must be approved again.
+
+- A guide to writing metadata providers, a template and a Wikidata example, in `examples/providers`.
+
+- Find details for a film already in the library: search a provider, preview every change, apply what is ticked. A replaced picture or NFO file is kept beside the new one under a `.previous-` name; the video is never moved or renamed.
+- A film added from a source with no backdrop now uses the poster as its picture.
+
 - An added provider can be removed (`DELETE /api/v1/metadata-providers/{id}`, on the CineBox computer only). Its uploaded packages or copied folder are deleted; its settings and data only when asked. A folder holding a video file is left alone.
 
 ### Added

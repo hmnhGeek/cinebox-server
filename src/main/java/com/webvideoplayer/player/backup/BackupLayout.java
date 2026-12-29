@@ -34,6 +34,9 @@ public record BackupLayout(
         folders.put("person-profiles", pictures);
         folders.put("studio-profiles", pictures.resolveSibling("studio-profiles"));
         folders.put("user-profiles", pictures.resolveSibling("user-profiles"));
+        // Programs the user added; what they cache ("provider-data") is left out.
+        folders.put("providers", path(environment.getProperty(
+                "cinebox.providers.root", "./data/providers")));
 
         return new BackupLayout(database, encrypted,
                 dbKey.isBlank() ? DatabaseKeyStore.defaultKeyFile() : path(dbKey),

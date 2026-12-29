@@ -102,7 +102,7 @@ public class AddMovieController {
                 .body(bytes);
     }
 
-    private static SearchQuery query(Filters f) {
+    static SearchQuery query(Filters f) {
         if (f == null) {
             return null;
         }

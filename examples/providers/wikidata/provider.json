@@ -1,0 +1,10 @@
+{
+  "id": "wikidata",
+  "name": "Wikidata and Wikipedia",
+  "version": "1.0.0",
+  "protocolVersion": 1,
+  "command": ["python", "main.py"],
+  "kinds": ["movie"],
+  "searchFields": ["title", "year", "id"],
+  "limits": { "minIntervalMs": 1000 }
+}
