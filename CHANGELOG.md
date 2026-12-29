@@ -4,6 +4,9 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- Groundwork for user-written metadata providers: a folder per provider under `data/providers` (`CINEBOX_PROVIDERS_PATH`), run as a separate program that reads and writes JSON, on any operating system. Nothing runs until exactly those files are approved, and there is no screen or request that approves one yet, so nothing changes for users. No schema change.
+
 ### Changed
 - Film details now come through a metadata provider interface, with TMDB as the built-in provider. Nothing works differently. The import confirm requests (`/api/v1/movies/add/confirm` and `/api/v1/assistant/import/confirm`) take the chosen match as `id` instead of `tmdbId`. No schema change.
 

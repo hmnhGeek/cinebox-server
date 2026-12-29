@@ -2,6 +2,7 @@ package com.webvideoplayer.player.tmdb;
 
 import com.webvideoplayer.player.metadata.MetadataProvider;
 import com.webvideoplayer.player.metadata.MovieDetails;
+import com.webvideoplayer.player.metadata.SearchQuery;
 import com.webvideoplayer.player.metadata.SearchResult;
 import com.webvideoplayer.player.services.impl.TmdbSettingsService;
 import lombok.RequiredArgsConstructor;
@@ -39,13 +40,15 @@ public class TmdbMetadataProvider implements MetadataProvider {
     }
 
     @Override
-    public List<SearchResult> search(String title, Integer year) {
-        return client.search(apiKey(), title, year).stream()
+    public List<SearchResult> search(SearchQuery query) {
+        return client.search(apiKey(), query.title(), query.year()).stream()
                 .map(match -> new SearchResult(
                         Long.toString(match.id()),
                         match.title(),
+                        null,
                         match.year(),
-                        match.overview()))
+                        match.overview(),
+                        null))
                 .toList();
     }
 
