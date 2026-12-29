@@ -5,6 +5,7 @@ import com.webvideoplayer.player.dto.Actor;
 import com.webvideoplayer.player.dto.ActorDTO;
 import com.webvideoplayer.player.dto.NfoMetadata;
 import com.webvideoplayer.player.dto.VideoMetadata;
+import com.webvideoplayer.player.metadata.ExtraDetail;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import java.util.HashSet;
@@ -109,6 +110,8 @@ public class NfoFileService {
                                 .build()
                 );
             }
+
+            metadata.extra = ExtraDetail.read(root);
 
             return metadata;
 

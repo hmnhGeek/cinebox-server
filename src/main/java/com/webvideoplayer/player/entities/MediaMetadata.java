@@ -1,12 +1,15 @@
 package com.webvideoplayer.player.entities;
 
+import com.webvideoplayer.player.metadata.ExtraDetail;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.UuidGenerator;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 @Getter
@@ -42,6 +45,13 @@ public class MediaMetadata {
     private String language;
     private String mpaa;
     private String website;
+
+    /* Rows go with their metadata when it is deleted. */
+    @ElementCollection
+    @CollectionTable(name = "media_extra_details",
+            joinColumns = @JoinColumn(name = "metadata_id"))
+    @OrderColumn(name = "position")
+    private List<ExtraDetail> extra = new ArrayList<>();
 
     @ManyToMany
     @JoinTable(

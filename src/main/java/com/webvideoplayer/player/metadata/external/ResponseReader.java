@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.metadata.external;
 
+import com.webvideoplayer.player.metadata.ExtraDetail;
 import com.webvideoplayer.player.metadata.MovieDetails;
 import com.webvideoplayer.player.metadata.SearchResult;
 
@@ -90,7 +91,23 @@ final class ResponseReader {
                 actors(m),
                 names(m, "tags"),
                 url(m, "poster", "https"),
-                url(m, "backdrop", "https"));
+                url(m, "backdrop", "https"),
+                extra(m));
+    }
+
+    private static List<ExtraDetail> extra(Map<?, ?> json) throws Rejected {
+        List<?> rows = list(json, "extra");
+        if (rows.size() > 20) {
+            throw new Rejected("extra");
+        }
+        List<ExtraDetail> extra = new ArrayList<>();
+        for (Object row : rows) {
+            if (!(row instanceof Map<?, ?> pair)) {
+                throw new Rejected("extra");
+            }
+            extra.add(new ExtraDetail(required(pair, "label", 40), required(pair, "value", 500)));
+        }
+        return extra;
     }
 
     private static String id(Map<?, ?> json) throws Rejected {

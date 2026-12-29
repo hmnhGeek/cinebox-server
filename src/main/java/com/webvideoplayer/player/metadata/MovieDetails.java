@@ -38,7 +38,8 @@ public record MovieDetails(
         List<Actor> actors,
         List<String> tags,
         String poster,
-        String backdrop
+        String backdrop,
+        List<ExtraDetail> extra
 ) {
 
     public record Actor(String name, String role) {

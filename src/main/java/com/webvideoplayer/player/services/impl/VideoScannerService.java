@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.metadata.ExtraDetail;
 import com.webvideoplayer.player.dto.Actor;
 import com.webvideoplayer.player.dto.ActorDTO;
 import com.webvideoplayer.player.dto.GenreDTO;
@@ -116,6 +117,7 @@ public class VideoScannerService {
                 .language(nfoMetadata.language)
                 .mpaa(nfoMetadata.mpaa)
                 .website(nfoMetadata.website)
+                .extra(nfoMetadata.extra)
 
                 .thumbnailUrl(
                         String.format(
@@ -340,6 +342,7 @@ public class VideoScannerService {
             metadata.premiered = getValue(document, "premiered");
             metadata.releaseDate = getValue(document, "releasedate");
             metadata.website = getValue(document, "website");
+            metadata.extra = ExtraDetail.read(document.getDocumentElement());
 
             String year = getValue(document, "year");
 

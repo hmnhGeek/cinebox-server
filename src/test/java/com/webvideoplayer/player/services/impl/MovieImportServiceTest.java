@@ -1,5 +1,7 @@
 package com.webvideoplayer.player.services.impl;
 
+import com.webvideoplayer.player.metadata.ProviderRegistry;
+import com.webvideoplayer.player.metadata.external.ProviderCatalog;
 import com.webvideoplayer.player.dto.AssistantDtos.ChatResponse;
 import com.webvideoplayer.player.dto.VideoMetadata;
 import com.webvideoplayer.player.entities.Collection;
@@ -82,7 +84,8 @@ class MovieImportServiceTest {
                 .thenReturn(List.of(new VideoMetadata()));
 
         service = new MovieImportService(
-                new TmdbMetadataProvider(settings, tmdb), new MovieNfoWriter(),
+                new ProviderRegistry(new TmdbMetadataProvider(settings, tmdb), mock(ProviderCatalog.class)),
+                new MovieNfoWriter(),
                 collections, sync, async, items
         );
     }

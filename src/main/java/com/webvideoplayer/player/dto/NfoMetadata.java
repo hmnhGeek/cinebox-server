@@ -1,5 +1,6 @@
 package com.webvideoplayer.player.dto;
 
+import com.webvideoplayer.player.metadata.ExtraDetail;
 import lombok.Data;
 
 import java.util.ArrayList;
@@ -28,4 +29,5 @@ public class NfoMetadata {
     public List<String> tags = new ArrayList<>();
     public String website;
     public String studio;
+    public List<ExtraDetail> extra = new ArrayList<>();
 }

@@ -57,7 +57,9 @@ public final class AssistantDtos {
             String id,
             String title,
             Integer year,
-            String overview
+            String overview,
+            /* Whether a picture of it can be shown. */
+            boolean picture
     ) {
     }
 

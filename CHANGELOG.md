@@ -5,6 +5,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 ## Unreleased
 
 ### Added
+- A provider can be uploaded as a .zip (`POST /api/v1/metadata-providers`, on the CineBox computer only). It is kept encrypted (AES-256-GCM, one `.cbp` file) and unpacked only while it runs.
+- Metadata providers can be listed, approved, set up and tested (`/api/v1/metadata-providers`, administrators; approving only on the CineBox computer). "Add film" takes a provider and extra search fields. Providers can return extra details, written to the NFO as `cineboxextra` and kept in the new table `media_extra_details`; editing details never removes them. TMDB can also be searched by ID or page address.
+
+### Added
 - Groundwork for user-written metadata providers: a folder per provider under `data/providers` (`CINEBOX_PROVIDERS_PATH`), run as a separate program that reads and writes JSON, on any operating system. Nothing runs until exactly those files are approved, and there is no screen or request that approves one yet, so nothing changes for users. No schema change.
 
 ### Changed

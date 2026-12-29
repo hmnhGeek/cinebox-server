@@ -626,6 +626,11 @@ public class MediaCatalogSyncService {
         metadata.setMpaa(source.getMpaa());
         metadata.setWebsite(source.getWebsite());
 
+        if (source.getExtra() != null) {
+            metadata.getExtra().clear();
+            metadata.getExtra().addAll(source.getExtra());
+        }
+
         // Genres: resolve DTO names to persistent database entities.
         Map<String, Genre> genres = new LinkedHashMap<>();
 

@@ -49,7 +49,9 @@ public class ProviderCatalog {
             Status status,
             String problem,
             ProviderManifest manifest,
-            String fingerprint
+            String fingerprint,
+            /* Uploaded and kept encrypted, rather than a folder copied in. */
+            boolean uploaded
     ) {
     }
 
@@ -58,6 +60,8 @@ public class ProviderCatalog {
     private final ProviderImages images;
     private final ObjectMapper json;
     private final Path root;
+
+    private final ProviderPackages packages;
 
     /* Kept between calls, so that the cache, spacing and pauses hold. */
     private final Map<String, ExternalMetadataProvider> running = new ConcurrentHashMap<>();
@@ -76,6 +80,10 @@ public class ProviderCatalog {
         this.images = images;
         this.json = json;
         this.root = Path.of(root).toAbsolutePath().normalize();
+
+        RunFolders runs = new RunFolders(this.root.resolveSibling("provider-run"));
+        runs.removeLeftovers();
+        this.packages = new ProviderPackages(settingsRepository, this.root, runs);
     }
 
     public List<Installed> installed() {
@@ -90,6 +98,16 @@ public class ProviderCatalog {
                 if (Files.isDirectory(folder, LinkOption.NOFOLLOW_LINKS)
                         && Files.exists(folder.resolve(ProviderManifest.FILE_NAME))) {
                     found.add(look(folder));
+                } else if (Files.isRegularFile(folder, LinkOption.NOFOLLOW_LINKS)) {
+                    String file = folder.getFileName().toString();
+                    // A dot before the extension marks a package set aside by a newer upload.
+                    String id = file.endsWith(ProviderPackages.EXTENSION)
+                            ? file.substring(0, file.length() - ProviderPackages.EXTENSION.length())
+                            : "";
+                    if (!id.isEmpty() && !id.contains(".")
+                            && !Files.exists(root.resolve(id), LinkOption.NOFOLLOW_LINKS)) {
+                        found.add(lookAtPackage(id));
+                    }
                 }
             }
         } catch (IOException e) {
@@ -98,6 +116,36 @@ public class ProviderCatalog {
 
         found.sort(Comparator.comparing(Installed::id));
         return found;
+    }
+
+    /**
+     * Keeps an uploaded provider, encrypted. Nothing runs until it is approved. A newer
+     * upload sets the older one aside and needs approving again.
+     *
+     * @return its id
+     * @throws IllegalArgumentException saying what is wrong with the package
+     */
+    public synchronized String upload(byte[] zip) throws IOException {
+        ProviderManifest manifest;
+
+        try {
+            Map<String, byte[]> files = ProviderZip.read(zip);
+            manifest = ProviderManifest.read(json.readValue(
+                    files.get(ProviderManifest.FILE_NAME), Map.class));
+        } catch (ProviderZip.Invalid | ProviderManifest.Invalid e) {
+            throw new IllegalArgumentException(e.getMessage() + ".");
+        } catch (IOException | RuntimeException e) {
+            throw new IllegalArgumentException("That isn't a .zip with a valid provider.json in it.");
+        }
+
+        if (Files.exists(root.resolve(manifest.id()), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalArgumentException("A folder for \"" + manifest.id()
+                    + "\" is already in the providers folder. Move it away first.");
+        }
+
+        packages.store(manifest.id(), zip);
+        running.remove(manifest.id());
+        return manifest.id();
     }
 
     /** Approves the files with this fingerprint. False when they have changed since. */
@@ -149,6 +197,18 @@ public class ProviderCatalog {
         }
     }
 
+    /** What has been saved for a provider's settings, by key. Includes secrets. */
+    public Map<String, String> savedSettings(ProviderManifest manifest) {
+        Map<String, String> saved = new LinkedHashMap<>();
+        manifest.settings().forEach(setting -> value(settingKey(manifest.id(), setting.key()))
+                .ifPresent(found -> saved.put(setting.key(), found)));
+        return saved;
+    }
+
+    public Path folder() {
+        return root;
+    }
+
     /** An approved provider, whether or not it still needs setting up. */
     public Optional<MetadataProvider> provider(String id) {
         return external(id).map(found -> found);
@@ -180,7 +240,7 @@ public class ProviderCatalog {
 
         return Optional.of(running.computeIfAbsent(id, key -> new ExternalMetadataProvider(
                 found.manifest(),
-                root.resolve(id),
+                found.uploaded() ? packages.source(id) : ProviderSource.folder(root.resolve(id)),
                 // Beside the providers, so what a provider saves never changes its fingerprint.
                 root.resolveSibling("provider-data").resolve(id),
                 fingerprint,
@@ -220,22 +280,45 @@ public class ProviderCatalog {
                         + manifest.id() + "\"");
             }
 
-            String fingerprint = ProviderFiles.fingerprint(folder);
-            Status status = !value(approvalKey(name)).map(fingerprint::equals).orElse(false)
-                    ? Status.DISABLED
-                    : settingsFor(manifest).missing().isEmpty()
-                    ? Status.READY
-                    : Status.NEEDS_SETUP;
-
-            return new Installed(name, status, null, manifest, fingerprint);
+            return described(name, manifest, ProviderFiles.fingerprint(folder), false);
 
         } catch (IOException e) {
             return invalid(name, e.getMessage());
         }
     }
 
+    private Installed lookAtPackage(String id) {
+        try {
+            byte[] zip = packages.open(id);
+            ProviderManifest manifest = ProviderManifest.read(json.readValue(
+                    ProviderZip.read(zip).get(ProviderManifest.FILE_NAME), Map.class));
+            return manifest.id().equals(id)
+                    ? described(id, manifest, ProviderZip.fingerprint(zip), true)
+                    : invalid(id, "The package is not named after its id");
+        } catch (IOException | ProviderManifest.Invalid e) {
+            return invalid(id, e.getMessage());
+        } catch (RuntimeException e) {
+            return invalid(id, "The package can't be read");
+        }
+    }
+
+    private Installed described(String name, ProviderManifest manifest, String fingerprint,
+                                boolean uploaded) {
+            Optional<String> approval = value(approvalKey(name));
+            boolean changed = approval.isPresent() && !approval.get().equals(fingerprint);
+            Status status = !approval.map(fingerprint::equals).orElse(false)
+                    ? Status.DISABLED
+                    : settingsFor(manifest).missing().isEmpty()
+                    ? Status.READY
+                    : Status.NEEDS_SETUP;
+
+            return new Installed(name, status,
+                    changed ? "Its files have changed since you approved it." : null,
+                    manifest, fingerprint, uploaded);
+    }
+
     private Installed invalid(String id, String problem) {
-        return new Installed(id, Status.INVALID, problem, null, null);
+        return new Installed(id, Status.INVALID, problem, null, null, false);
     }
 
     private ExternalMetadataProvider.Settings settingsFor(ProviderManifest manifest) {

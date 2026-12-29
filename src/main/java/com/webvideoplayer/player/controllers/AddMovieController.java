@@ -2,22 +2,30 @@ package com.webvideoplayer.player.controllers;
 
 import com.webvideoplayer.player.dto.AssistantDtos.ChatResponse;
 import com.webvideoplayer.player.dto.AssistantDtos.ImportPlan;
+import com.webvideoplayer.player.metadata.SearchQuery;
 import com.webvideoplayer.player.services.impl.CollectionService;
 import com.webvideoplayer.player.services.impl.MovieImportService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 
 /**
- * Adds a film file to a movie collection with its details from TMDB, without the assistant
+ * Adds a film file to a movie collection with its details from a metadata provider, without the assistant
  * and so without an AI key. The safety rules are those of {@link MovieImportService}.
  */
 @RestController
@@ -31,7 +39,13 @@ public class AddMovieController {
     private final MovieImportService movieImportService;
     private final CollectionService collectionService;
 
-    public record SearchRequest(String path, String collectionId, String title, Integer year) {
+    public record SearchRequest(String path, String collectionId, String title, Integer year,
+                                String providerId, Filters filters) {
+    }
+
+    /** The optional search fields. Lists are typed as comma-separated text. */
+    public record Filters(String id, String code, String actors, String director, String studio,
+                          String genres, String tags, String country, String language) {
     }
 
     public record ConfirmRequest(String token, String id) {
@@ -53,7 +67,8 @@ public class AddMovieController {
                 .orElseThrow(() -> badRequest("That movie collection isn't available."));
 
         ChatResponse response = movieImportService.prepare(
-                path, java.util.List.of(collection), null, request.title(), request.year());
+                path, java.util.List.of(collection), null, request.title(), request.year(),
+                request.providerId(), query(request.filters()));
         if (response.importPlan() == null) {
             throw badRequest(response.reply());
         }
@@ -71,6 +86,48 @@ public class AddMovieController {
             throw badRequest(outcome.message());
         }
         return Map.of("message", outcome.message());
+    }
+
+    /** The picture of one of the offered matches. */
+    @GetMapping("/picture")
+    public ResponseEntity<byte[]> picture(@RequestParam String token, @RequestParam String id) {
+        byte[] bytes = movieImportService.picture(token, id).orElse(null);
+        if (bytes == null || bytes.length == 0) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok()
+                .contentType((bytes[0] & 0xFF) == 0x89 ? MediaType.IMAGE_PNG : MediaType.IMAGE_JPEG)
+                .header("X-Content-Type-Options", "nosniff")
+                .cacheControl(CacheControl.maxAge(Duration.ofMinutes(20)).cachePrivate())
+                .body(bytes);
+    }
+
+    private static SearchQuery query(Filters f) {
+        if (f == null) {
+            return null;
+        }
+        return new SearchQuery(null, null, null, text(f.id()), text(f.code()),
+                list(f.actors()), list(f.director()), text(f.studio()), list(f.genres()),
+                list(f.tags()), text(f.country()), text(f.language()));
+    }
+
+    private static String text(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        if (value.length() > MAX_PATH_CHARS) {
+            throw badRequest("One of the search fields is too long.");
+        }
+        return value.trim();
+    }
+
+    private static List<String> list(String value) {
+        String text = text(value);
+        return text == null ? List.of() : Arrays.stream(text.split(","))
+                .map(String::trim)
+                .filter(item -> !item.isEmpty())
+                .limit(20)
+                .toList();
     }
 
     /** These messages are written for users, so they are passed on. */

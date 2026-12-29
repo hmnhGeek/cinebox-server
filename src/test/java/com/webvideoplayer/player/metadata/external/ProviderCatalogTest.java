@@ -76,6 +76,7 @@ class ProviderCatalogTest {
 
         assertEquals(ProviderCatalog.Status.DISABLED, only().status());
         assertTrue(catalog.provider("sample").isEmpty());
+        assertTrue(only().problem().contains("changed"));
         // Even the object obtained before the change refuses to run.
         assertEquals(Code.NOT_READY, failure(() -> search(provider, "again")).getCode());
         assertEquals(1, runs("sample"));

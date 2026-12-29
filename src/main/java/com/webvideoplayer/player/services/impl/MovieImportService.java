@@ -13,6 +13,7 @@ import com.webvideoplayer.player.metadata.MetadataProvider.ImageKind;
 import com.webvideoplayer.player.metadata.MetadataProviderException;
 import com.webvideoplayer.player.metadata.MovieDetails;
 import com.webvideoplayer.player.metadata.MovieNfoWriter;
+import com.webvideoplayer.player.metadata.ProviderRegistry;
 import com.webvideoplayer.player.metadata.SearchQuery;
 import com.webvideoplayer.player.metadata.SearchResult;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
@@ -42,7 +43,7 @@ import java.util.stream.Collectors;
 
 /**
  * Moves a movie file from anywhere on this computer into a collection and
- * builds its metadata from a {@link MetadataProvider} (TMDB).
+ * builds its metadata from a {@link MetadataProvider}: TMDB or an external one.
  *
  * Used by the assistant chat and by the "Add film" dialog.
  *
@@ -93,6 +94,9 @@ public class MovieImportService {
             Path source,
             String collectionId,
             Set<String> candidateIds,
+            String providerId,
+            /* Picture references of the matches that have one, by candidate ID. */
+            Map<String, String> pictures,
             Instant expiresAt
     ) {
     }
@@ -100,7 +104,7 @@ public class MovieImportService {
     private final Map<String, PendingImport> pending =
             new ConcurrentHashMap<>();
 
-    private final MetadataProvider provider;
+    private final ProviderRegistry providers;
     private final MovieNfoWriter nfoWriter;
     private final CollectionService collectionService;
     private final MediaCatalogSyncService catalogSyncService;
@@ -118,6 +122,26 @@ public class MovieImportService {
             String requestedTitle,
             Integer requestedYear
     ) {
+        return prepare(rawPath, collections, collectionName, requestedTitle, requestedYear,
+                ProviderRegistry.BUILT_IN, null);
+    }
+
+    /** As above, with a chosen provider and whatever else the user knows about the film. */
+    public ChatResponse prepare(
+            String rawPath,
+            List<Collection> collections,
+            String collectionName,
+            String requestedTitle,
+            Integer requestedYear,
+            String providerId,
+            SearchQuery filters
+    ) {
+        MetadataProvider provider = providers.find(providerId).orElse(null);
+
+        if (provider == null) {
+            return reply("That metadata provider isn't enabled.");
+        }
+
         Optional<String> notReady = provider.notReadyReason();
 
         if (notReady.isPresent()) {
@@ -178,14 +202,16 @@ public class MovieImportService {
         List<SearchResult> matches;
 
         try {
-            SearchQuery query = SearchQuery.of(title, year, fileName);
+            SearchQuery query = filters == null
+                    ? SearchQuery.of(title, year, fileName)
+                    : filters.forFile(title, year, fileName);
             matches = provider.search(query);
 
             if (matches.isEmpty() && year != null) {
                 matches = provider.search(query.withoutYear());
             }
         } catch (MetadataProviderException e) {
-            return reply(e.getMessage() + ".");
+            return reply(sentence(e.getMessage()));
         }
 
         if (matches.isEmpty()) {
@@ -208,6 +234,11 @@ public class MovieImportService {
                 source,
                 collection.getId(),
                 top.stream().map(SearchResult::id).collect(Collectors.toSet()),
+                provider.id(),
+                top.stream()
+                        .filter(match -> match.poster() != null)
+                        .collect(Collectors.toMap(SearchResult::id, SearchResult::poster,
+                                (first, second) -> first)),
                 Instant.now().plus(PLAN_TTL)
         ));
 
@@ -216,7 +247,8 @@ public class MovieImportService {
                         match.id(),
                         match.title(),
                         match.year(),
-                        truncate(match.overview(), MAX_OVERVIEW_CHARS)
+                        truncate(match.overview(), MAX_OVERVIEW_CHARS),
+                        match.poster() != null
                 ))
                 .toList();
 
@@ -269,6 +301,12 @@ public class MovieImportService {
             return failed("That wasn't one of the options I offered.");
         }
 
+        MetadataProvider provider = providers.find(plan.providerId()).orElse(null);
+
+        if (provider == null) {
+            return failed("That metadata provider isn't enabled any more.");
+        }
+
         Optional<String> notReady = provider.notReadyReason();
 
         if (notReady.isPresent()) {
@@ -303,7 +341,7 @@ public class MovieImportService {
             // Nothing has been touched yet, so the user can try again.
             pending.put(token, plan);
 
-            return failed(e.getMessage() + ". Nothing was moved; try again.");
+            return failed(sentence(e.getMessage()) + " Nothing was moved; try again.");
         }
 
         Path root = Path.of(collection.getFolder())
@@ -383,9 +421,27 @@ public class MovieImportService {
         return new Outcome(true, text.toString(), video);
     }
 
+    /** The picture of an offered match, fetched by CineBox so the browser never does. */
+    public Optional<byte[]> picture(String token, String itemId) {
+        PendingImport plan = token == null ? null : pending.get(token);
+        String reference = plan == null || itemId == null ? null : plan.pictures().get(itemId);
+
+        if (reference == null) {
+            return Optional.empty();
+        }
+
+        return providers.find(plan.providerId())
+                .map(provider -> provider.image(reference, ImageKind.POSTER));
+    }
+
     /* ---------------------------------------------------------------
      * Helpers
      * ------------------------------------------------------------- */
+
+    /* Provider messages may or may not end with a full stop. */
+    private static String sentence(String message) {
+        return message.endsWith(".") ? message : message + ".";
+    }
 
     /** Returns a user-facing problem with the source file, if any. */
     private Optional<String> checkSource(Path source) {
