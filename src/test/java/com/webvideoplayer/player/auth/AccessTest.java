@@ -381,6 +381,7 @@ class AccessTest {
                 .replace("{studioId}", side.studio())
                 .replace("{tagId}", side.tag())
                 .replace("{bookmarkId}", "missing")
+                .replace("{trackId}", "missing")
                 .replace("{imageId}", "missing")
                 .replace("{playlistId}", adminPlaylist)
                 .replace("{pictureId}", "missing")
