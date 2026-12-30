@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+### Added
+- Subtitle files kept beside a video (`.srt`, `.vtt`, `.ass`, `.ssa`), also in a `Subs` or `Subtitles` folder, are listed at `GET /api/v1/media-items/{id}/subtitles` and served as WebVTT. They are converted in memory; no file is written or changed.
+- Each account keeps its subtitle choices (`/api/v1/playback/subtitle-preferences`), in the existing `user_settings` table. No schema change.
+
 ## 2.6.1 - 2026-12-30
 
 Release of CineBox 2.6.1.
