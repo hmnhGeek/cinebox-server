@@ -275,6 +275,7 @@ public class AssistantService {
 
     private final LlmProvider llmProvider;
     private final MovieImportService movieImportService;
+    private final SubtitleImportService subtitleImportService;
     private final PhotoAssistant photoAssistant;
     private final CurrentUser currentUser;
     private final MediaItemRepository mediaItemRepository;
@@ -354,6 +355,15 @@ public class AssistantService {
                 .map(Collection::getId)
                 .distinct()
                 .toList();
+
+        // A subtitle file's path is handled here, without asking the AI service.
+        if (messageScan.subtitle() != null) {
+            if (!currentUser.isAdmin()) {
+                return new ChatResponse("Only an administrator can add subtitles.", List.of());
+            }
+            return subtitleImportService.prepare(messageScan.subtitle(), message.replace("<file>", " "),
+                    collections);
+        }
 
         if (directPlay) {
             if (collectionIds.isEmpty()) {
@@ -1233,7 +1243,12 @@ public class AssistantService {
             "(?:[A-Za-z]:[\\\\/]|\\\\\\\\[^\\s\\\\/]+[\\\\/])[^\\s\"'<>|?*]*"
     );
 
-    private record PathScan(String path, String redacted) {
+    private static final Pattern SUBTITLE_PATH = Pattern.compile(
+            "[A-Za-z]:[\\\\/][^\"<>|?*\\r\\n]*?\\.(?:srt|vtt|ass|ssa)(?![A-Za-z0-9])",
+            Pattern.CASE_INSENSITIVE
+    );
+
+    private record PathScan(String path, String redacted, String subtitle) {
     }
 
     private PathScan scanPaths(String text) {
@@ -1258,11 +1273,15 @@ public class AssistantService {
             }
         }
 
+        Matcher subtitleMatch = SUBTITLE_PATH.matcher(text);
+        String subtitle = subtitleMatch.find() ? subtitleMatch.group().trim() : null;
+
         redacted = QUOTED_PATH.matcher(redacted).replaceAll("<file>");
+        redacted = SUBTITLE_PATH.matcher(redacted).replaceAll("<file>");
         redacted = VIDEO_PATH.matcher(redacted).replaceAll("<file>");
         redacted = ANY_PATH.matcher(redacted).replaceAll("<file>");
 
-        return new PathScan(path, redacted);
+        return new PathScan(path, redacted, subtitle);
     }
 
     private boolean hasVideoExtension(String path) {

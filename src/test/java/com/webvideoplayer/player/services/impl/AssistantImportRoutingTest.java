@@ -31,9 +31,12 @@ class AssistantImportRoutingTest {
     MovieImportService importer = mock(MovieImportService.class);
     CollectionService collections = mock(CollectionService.class);
 
+    SubtitleImportService subtitleImporter = mock(SubtitleImportService.class);
+
     AssistantService service = new AssistantService(
             llm,
             importer,
+            subtitleImporter,
             mock(com.webvideoplayer.player.photos.PhotoAssistant.class),
             new com.webvideoplayer.player.auth.CurrentUser(),
             mock(MediaItemRepository.class),
@@ -111,6 +114,21 @@ class AssistantImportRoutingTest {
         ArgumentCaptor<List<LlmMessage>> sent = ArgumentCaptor.forClass(List.class);
         verify(llm).complete(sent.capture(), eq(true));
         assertFalse(sent.getValue().toString().contains("Torrents"));
+    }
+
+    @Test
+    void aSubtitlePathNeverReachesTheModel() {
+        arrange();
+        when(llm.isConfigured()).thenReturn(true);
+        org.mockito.Mockito.clearInvocations(llm);
+
+        service.chat(new com.webvideoplayer.player.dto.AssistantDtos.ChatRequest(
+                "add D:\\My Subs\\Heat (1995).en.srt to Heat", java.util.List.of(), null));
+
+        verify(subtitleImporter).prepare(eq("D:\\My Subs\\Heat (1995).en.srt"),
+                org.mockito.ArgumentMatchers.argThat(words -> !words.contains("Subs") && words.contains("Heat")),
+                any());
+        verify(llm, org.mockito.Mockito.never()).complete(any(), anyBoolean());
     }
 
     @Test

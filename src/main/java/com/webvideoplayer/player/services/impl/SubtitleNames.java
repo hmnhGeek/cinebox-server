@@ -26,7 +26,13 @@ final class SubtitleNames {
                 "per", "fa", "rum", "ro", "slo", "sk", "ice", "is").forEach(LANGUAGES::put);
     }
 
+    private static final java.util.regex.Pattern NUMBERED = java.util.regex.Pattern.compile("\\.(\\d{1,2})$");
+
     private SubtitleNames() {
+    }
+
+    static boolean isLanguage(String code) {
+        return code.length() == 2 && code.equals(LANGUAGES.get(code));
     }
 
     /** {@code described} is what the file name says beyond the video's own name. */
@@ -67,6 +73,11 @@ final class SubtitleNames {
                 ? plain(described, extension)
                 : Locale.of(language).getDisplayLanguage(Locale.ENGLISH);
         String label = name + (hearing ? " · SDH" : "") + (forced ? " · Forced" : "");
+        // A second file of the same language, such as "Film.en.2.srt".
+        java.util.regex.Matcher number = NUMBERED.matcher(described);
+        if (language != null && number.find()) {
+            label += " (" + number.group(1) + ")";
+        }
         return new SubtitleService.Track(id, label, language, forced);
     }
 

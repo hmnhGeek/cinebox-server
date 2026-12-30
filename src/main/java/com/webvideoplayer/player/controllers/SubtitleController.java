@@ -10,8 +10,14 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
+
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 
 /** A video's subtitle files, and how the signed-in person likes subtitles shown. */
 @RestController
@@ -35,6 +41,22 @@ public class SubtitleController {
                 .cacheControl(CacheControl.noStore())
                 .contentType(WEB_VTT)
                 .body(subtitles.webVtt(mediaItemId, trackId));
+    }
+
+    /** Saves an uploaded subtitle beside the video. */
+    @PostMapping(value = "/media-items/{mediaItemId}/subtitles", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Track add(@PathVariable String mediaItemId,
+                     @RequestParam("file") MultipartFile file,
+                     @RequestParam(value = "language", required = false) String language) throws IOException {
+        return subtitles.add(mediaItemId, file.getOriginalFilename(), file.getBytes(),
+                language == null || language.isBlank() ? null : language);
+    }
+
+    /* The messages are written for the person adding the file. */
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String, Object>> refused(ResponseStatusException e) {
+        return ResponseEntity.status(e.getStatusCode())
+                .body(Map.of("message", e.getReason() == null ? "" : e.getReason()));
     }
 
     @GetMapping("/playback/subtitle-preferences")

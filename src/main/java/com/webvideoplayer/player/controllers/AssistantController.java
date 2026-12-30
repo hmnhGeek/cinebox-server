@@ -30,6 +30,7 @@ import java.util.Map;
 public class AssistantController {
 
     private final AssistantService assistantService;
+    private final com.webvideoplayer.player.services.impl.SubtitleImportService subtitleImportService;
     private final AssistantConfigService configService;
     private final TmdbSettingsService tmdbSettingsService;
 
@@ -61,6 +62,15 @@ public class AssistantController {
             @RequestBody ImportConfirmRequest request
     ) {
         return assistantService.confirmImport(request);
+    }
+
+    public record SubtitleConfirmRequest(String token, String id, String language) {
+    }
+
+    /* The user picked the film a subtitle file is for. */
+    @PostMapping("/subtitles/confirm")
+    public ChatResponse confirmSubtitle(@RequestBody SubtitleConfirmRequest request) {
+        return subtitleImportService.confirm(request.token(), request.id(), request.language());
     }
 
     /* TMDB API key (used for importing movies). Write-only. */

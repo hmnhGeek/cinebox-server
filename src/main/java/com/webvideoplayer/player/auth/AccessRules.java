@@ -126,6 +126,8 @@ public final class AccessRules {
 
         member("GET /api/v1/media-items/{mediaItemId}/subtitles", MEDIA);
         member("GET /api/v1/media-items/{mediaItemId}/subtitles/{trackId}", MEDIA);
+        admin("POST /api/v1/media-items/{mediaItemId}/subtitles");
+        admin("POST /api/v1/assistant/subtitles/confirm");
         member("GET /api/v1/playback/subtitle-preferences");
         member("PUT /api/v1/playback/subtitle-preferences");
         member("GET /api/v1/media-items/{mediaItemId}/chapters", MEDIA);

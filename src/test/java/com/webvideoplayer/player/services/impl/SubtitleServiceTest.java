@@ -120,6 +120,35 @@ class SubtitleServiceTest {
     }
 
     @Test
+    void anAddedFileSitsBesideTheVideoAndReplacesNothing(@TempDir Path root) throws IOException {
+        video(root, "Heat/Heat.mkv");
+        write(root.resolve("Heat/Heat.en.srt"), "mine");
+        byte[] added = SRT.getBytes(StandardCharsets.UTF_8);
+
+        assertEquals("English (2)", service.add("m1", "download.srt", added, "en").label());
+        assertEquals("English (3)", service.add("m1", "download.srt", added, "en").label());
+
+        assertEquals("mine", Files.readString(root.resolve("Heat/Heat.en.srt")));
+        org.junit.jupiter.api.Assertions.assertArrayEquals(added,
+                Files.readAllBytes(root.resolve("Heat/Heat.en.2.srt")));
+        assertEquals("video", Files.readString(root.resolve("Heat/Heat.mkv")));
+    }
+
+    @Test
+    void whatIsNotASubtitleIsRefusedAndNothingIsSaved(@TempDir Path root) throws IOException {
+        video(root, "Heat/Heat.mkv");
+        List<String> before = names(root);
+        byte[] text = "hello".getBytes(StandardCharsets.UTF_8);
+        byte[] good = SRT.getBytes(StandardCharsets.UTF_8);
+
+        assertThrows(ResponseStatusException.class, () -> service.add("m1", "a.srt", text, null));
+        assertThrows(ResponseStatusException.class, () -> service.add("m1", "a.exe", good, null));
+        assertThrows(ResponseStatusException.class, () -> service.add("m1", "a.srt", new byte[0], null));
+        assertThrows(ResponseStatusException.class, () -> service.add("m1", "a.srt", good, "../x"));
+        assertEquals(before, names(root));
+    }
+
+    @Test
     void ffmpegTurnsSubRipIntoWebVtt() throws Exception {
         assumeTrue(available(), "FFmpeg is not installed here");
 
