@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 2.6.1 - 2026-12-30
+
+Release of CineBox 2.6.1.
+
 ## 2.6.0 - 2026-12-29
 
 Release of CineBox 2.6.0.
