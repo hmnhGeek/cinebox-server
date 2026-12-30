@@ -17,6 +17,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,7 +38,8 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Subtitle files kept beside a video. They are found when asked for and converted to WebVTT
- * in memory; nothing is written, and no file is changed.
+ * in memory. The only thing ever written is a new file for an added subtitle; no existing
+ * file is changed, replaced or removed.
  */
 @Service
 public class SubtitleService {
@@ -110,15 +112,7 @@ public class SubtitleService {
                 }
             }
             byte[] text = decode(Files.readAllBytes(found.file())).getBytes(StandardCharsets.UTF_8);
-            byte[] converted;
-            if (!running.tryAcquire(SECONDS_TO_WAIT, TimeUnit.SECONDS)) {
-                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "CineBox is busy. Try again.");
-            }
-            try {
-                converted = converter.convert(text, found.format());
-            } finally {
-                running.release();
-            }
+            byte[] converted = convert(text, found.format());
             if (converted.length == 0) {
                 throw unreadable();
             }
@@ -131,6 +125,85 @@ public class SubtitleService {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw unreadable();
+        }
+    }
+
+    /**
+     * Saves a subtitle beside the video, named after it, and returns it as a track. The bytes are
+     * kept as they came. A name already taken gets a number; nothing is ever replaced.
+     *
+     * @param language two-letter code, or null when not known
+     */
+    public Track add(String mediaItemId, String fileName, byte[] bytes, String language) {
+        String extension = extension(fileName == null ? "" : fileName);
+        String format = FORMATS.get(extension);
+        if (format == null) {
+            throw invalid("Choose a .srt, .vtt, .ass or .ssa subtitle file.");
+        }
+        if (bytes.length == 0 || bytes.length > MAX_BYTES) {
+            throw invalid("That file is empty or larger than 5 MB.");
+        }
+        if (language != null && !SubtitleNames.isLanguage(language)) {
+            throw invalid("That language isn't known.");
+        }
+        Video video = video(mediaItemId);
+        requireCues(bytes, format);
+
+        Path folder = video.file().getParent();
+        String base = stem(video.file().getFileName().toString()) + (language == null ? "" : "." + language);
+        Path target = null;
+        for (int number = 1; number <= MAX_TRACKS && target == null; number++) {
+            Path wanted = folder.resolve(base + (number == 1 ? "" : "." + number) + "." + extension);
+            try {
+                // Fails if the name is taken, so an existing file can never be written over.
+                target = Files.createFile(wanted);
+            } catch (FileAlreadyExistsException e) {
+                // Try the next number.
+            } catch (IOException e) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "CineBox couldn't create a file in the video's folder.");
+            }
+        }
+        if (target == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This video already has too many subtitle files.");
+        }
+        try {
+            Files.write(target, bytes);
+        } catch (IOException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The subtitle file couldn't be written completely. Check the video's folder.");
+        }
+        Path written = target;
+        return find(video).stream()
+                .filter(one -> one.file().equals(written))
+                .map(Found::track)
+                .findFirst()
+                .orElseThrow(() -> unreadable());
+    }
+
+    /* Refuses anything that is not a subtitle file, before a byte of it is saved. */
+    private void requireCues(byte[] bytes, String format) {
+        try {
+            byte[] converted = convert(decode(bytes).getBytes(StandardCharsets.UTF_8), format);
+            if (!new String(converted, StandardCharsets.UTF_8).contains("-->")) {
+                throw invalid("No subtitle lines were found in that file.");
+            }
+        } catch (IOException e) {
+            throw unreadable();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw unreadable();
+        }
+    }
+
+    private byte[] convert(byte[] text, String format) throws IOException, InterruptedException {
+        if (!running.tryAcquire(SECONDS_TO_WAIT, TimeUnit.SECONDS)) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "CineBox is busy. Try again.");
+        }
+        try {
+            return converter.convert(text, format);
+        } finally {
+            running.release();
         }
     }
 
@@ -293,6 +366,10 @@ public class SubtitleService {
 
     private static ResponseStatusException notFound(String message) {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, message);
+    }
+
+    private static ResponseStatusException invalid(String message) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }
 
     private static ResponseStatusException unreadable() {

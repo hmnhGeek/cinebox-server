@@ -39,6 +39,7 @@ class AssistantPhotoRoutingTest {
     AssistantService service = new AssistantService(
             llm,
             mock(MovieImportService.class),
+            mock(SubtitleImportService.class),
             photos,
             new com.webvideoplayer.player.auth.CurrentUser(),
             media,
