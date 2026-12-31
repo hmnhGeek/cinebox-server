@@ -23,7 +23,7 @@ public class WishlistController {
     public record SearchRequest(String title) {
     }
 
-    public record PickRequest(String token, Integer index) {
+    public record PickRequest(String token, Integer index, String link) {
     }
 
     public record ChangeRequest(String link, String note) {
@@ -50,7 +50,7 @@ public class WishlistController {
 
     @PostMapping("/from-search")
     public Entry add(@RequestBody PickRequest request) {
-        return wishlist.add(request.token(), request.index() == null ? -1 : request.index());
+        return wishlist.add(request.token(), request.index() == null ? -1 : request.index(), request.link());
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

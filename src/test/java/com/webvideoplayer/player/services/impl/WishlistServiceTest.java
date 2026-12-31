@@ -183,7 +183,8 @@ class WishlistServiceTest {
         Files.delete(marker);
         Entry added;
         try {
-            added = wishlist.add(matches.token(), 0);
+            added = wishlist.add(matches.token(), 0, "https://youtu.be/abc");
+            assertEquals("https://youtu.be/abc", added.link());
             assertNull(added.poster());
         } finally {
             Files.writeString(marker, "test");

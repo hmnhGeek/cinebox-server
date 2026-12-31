@@ -8,6 +8,7 @@ All notable changes to this project are recorded here. Every commit adds an entr
 - TMDB search results carry their poster, so their thumbnails show. A wishlist film whose pictures could not be saved gets them when it is next opened.
 
 ### Added
+- A film added to the wishlist from search can be given its free link at the same time.
 - Marking a wishlist film as got names the library film it is (`GET /api/v1/wishlist/{id}/library`); without one, none is guessed.
 - A wishlist for each account (`/api/v1/wishlist`): films found on TMDB or a provider, or added by hand, with where to watch them, a note, a saved link, and pictures kept encrypted in `wishlist-profiles` (included in backups). An entry keeps its rating and last viewing after its film leaves the library. New table `wishlist_entries`; nothing existing changes.
 - Administrators can add a subtitle file to a video (`POST /api/v1/media-items/{id}/subtitles`), and through Knox by a file path on the CineBox computer. It is saved plain beside the video under the video's name; an existing file is never replaced. Knox adds nothing until confirmed, and neither the path nor the file is sent to the AI service.

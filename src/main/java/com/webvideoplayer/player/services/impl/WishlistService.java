@@ -184,7 +184,8 @@ public class WishlistService {
         return bytes;
     }
 
-    public Entry add(String token, int index) {
+    public Entry add(String token, int index, String link) {
+        String saved = webAddress(link);
         Found found = at(searchOf(token), index);
         String owner = currentUser.id();
         String providerId = found.provider().id();
@@ -209,6 +210,7 @@ public class WishlistService {
         entry.setGenres(cut(String.join(", ", orNone(details.genres())), 300));
         entry.setDirector(cut(String.join(", ", orNone(details.directors())), 200));
         entry.setRuntimeMinutes(details.runtimeMinutes());
+        entry.setLink(saved);
         entries.save(entry);
         keep(entry, WishlistPictures.POSTER,
                 download(found.provider(), details.poster(), MetadataProvider.ImageKind.POSTER));
