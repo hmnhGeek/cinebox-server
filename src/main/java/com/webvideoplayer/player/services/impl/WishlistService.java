@@ -4,10 +4,12 @@ import com.webvideoplayer.player.auth.CurrentUser;
 import com.webvideoplayer.player.dto.WishlistDtos.*;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.entities.MediaItem;
+import com.webvideoplayer.player.entities.MediaMetadata;
 import com.webvideoplayer.player.entities.WishlistEntry;
 import com.webvideoplayer.player.metadata.*;
 import com.webvideoplayer.player.metadata.external.ProviderCatalog;
 import com.webvideoplayer.player.repositories.MediaItemRepository;
+import com.webvideoplayer.player.repositories.MediaMetadataRepository;
 import com.webvideoplayer.player.repositories.WishlistEntryRepository;
 import com.webvideoplayer.player.tmdb.TmdbClient;
 import com.webvideoplayer.player.tmdb.TmdbException;
@@ -43,6 +45,7 @@ public class WishlistService {
 
     private final WishlistEntryRepository entries;
     private final MediaItemRepository mediaItems;
+    private final MediaMetadataRepository metadata;
     private final CollectionService collections;
     private final CurrentUser currentUser;
     private final WishlistMemory memory;
@@ -63,12 +66,13 @@ public class WishlistService {
     }
 
     public WishlistService(WishlistEntryRepository entries, MediaItemRepository mediaItems,
-                           CollectionService collections, CurrentUser currentUser, WishlistMemory memory,
+                           MediaMetadataRepository metadata, CollectionService collections, CurrentUser currentUser, WishlistMemory memory,
                            WishlistPictures pictures, ProviderRegistry providers, ProviderCatalog catalog,
                            TmdbClient tmdb, TmdbSettingsService tmdbSettings,
                            @Value("${cinebox.wishlist.region:IN}") String region) {
         this.entries = entries;
         this.mediaItems = mediaItems;
+        this.metadata = metadata;
         this.collections = collections;
         this.currentUser = currentUser;
         this.memory = memory;
@@ -258,13 +262,8 @@ public class WishlistService {
     /** Moves an entry to History, tied to the library film when one matches. */
     public Entry got(String id, String mediaItemId) {
         WishlistEntry entry = require(id);
-        Library library = library();
-        MediaItem match = mediaItemId != null
-                ? library.items.get(mediaItemId)
-                : library.items.values().stream()
-                .filter(item -> memory.sameFilm(entry, item))
-                .findFirst()
-                .orElse(null);
+        // Without a film the person has said they have it elsewhere, so none is guessed.
+        MediaItem match = mediaItemId == null ? null : library().items.get(mediaItemId);
         if (mediaItemId != null && match == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "That film is not in your library.");
         }
@@ -275,6 +274,22 @@ public class WishlistService {
             entry.setGotAt(Instant.now());
         }
         return toDto(entries.save(entry));
+    }
+
+    /** Films to mark this entry with: those matching its title and year, or those matching what was typed. */
+    public List<Owned> owned(String id, String query) {
+        WishlistEntry entry = require(id);
+        String typed = WishlistMemory.plain(query);
+        Library library = library();
+        return library.items.values().stream()
+                .filter(item -> typed.isEmpty()
+                        ? memory.sameFilm(entry, item)
+                        : WishlistMemory.plain(item.getTitle()).contains(typed))
+                .limit(8)
+                .map(item -> new Owned(item.getId(), item.getTitle(),
+                        metadata.findByMediaItem_Id(item.getId()).map(MediaMetadata::getYear).orElse(null),
+                        library.names.get(item.getId())))
+                .toList();
     }
 
     public Entry wantAgain(String id) {

@@ -20,6 +20,10 @@ public final class WishlistDtos {
     }
 
     /** A wanted film that appears to be in the library now. */
+    /** A library film that can be marked as the wanted one. */
+    public record Owned(String mediaItemId, String title, Integer year, String collectionName) {
+    }
+
     public record Arrival(String entryId, String title, String collectionName, String mediaItemId) {
     }
 

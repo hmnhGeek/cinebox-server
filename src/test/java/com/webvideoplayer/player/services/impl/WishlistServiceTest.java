@@ -158,9 +158,9 @@ class WishlistServiceTest {
     @Test
     void movingBackDoesNotOfferTheSameFilmAgain() {
         Entry wanted = wishlist.addByHand("Paper Satellites", null, null, null, null, null);
-        film("Paper Satellites");
+        MediaItem item = film("Paper Satellites");
 
-        assertTrue(wishlist.got(wanted.id(), null).inLibrary());
+        assertTrue(wishlist.got(wanted.id(), item.getId()).inLibrary());
         assertFalse(wishlist.wantAgain(wanted.id()).got());
         assertTrue(wishlist.list().arrived().isEmpty());
     }
@@ -191,6 +191,22 @@ class WishlistServiceTest {
 
         assertNotNull(wishlist.get(added.id()).poster());
         wishlist.remove(added.id());
+    }
+
+    @Test
+    void markingAnywayDoesNotGuessALibraryFilm() {
+        Entry wanted = wishlist.addByHand("Iron Meadow", null, null, null, null, null);
+        MediaItem item = film("Iron Meadow");
+        MediaItem other = film("Iron Meadow: The Return");
+
+        assertEquals(List.of(item.getId()),
+                wishlist.owned(wanted.id(), null).stream().map(o -> o.mediaItemId()).toList());
+        assertTrue(wishlist.owned(wanted.id(), "return").stream()
+                .anyMatch(o -> o.mediaItemId().equals(other.getId())));
+
+        Entry got = wishlist.got(wanted.id(), null);
+        assertTrue(got.got());
+        assertFalse(got.inLibrary());
     }
 
     private MediaItem film(String title) {

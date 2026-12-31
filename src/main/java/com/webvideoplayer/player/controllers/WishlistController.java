@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -70,6 +71,12 @@ public class WishlistController {
     @PutMapping("/{entryId}")
     public Entry update(@PathVariable String entryId, @RequestBody ChangeRequest request) {
         return wishlist.update(entryId, request.link(), request.note());
+    }
+
+    @GetMapping("/{entryId}/library")
+    public List<Owned> owned(@PathVariable String entryId,
+                             @RequestParam(required = false) String q) {
+        return wishlist.owned(entryId, q);
     }
 
     @PutMapping("/{entryId}/got")

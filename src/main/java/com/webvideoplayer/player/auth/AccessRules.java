@@ -176,6 +176,7 @@ public final class AccessRules {
         member("GET /api/v1/wishlist/{entryId}");
         member("PUT /api/v1/wishlist/{entryId}");
         member("DELETE /api/v1/wishlist/{entryId}");
+        member("GET /api/v1/wishlist/{entryId}/library");
         member("PUT /api/v1/wishlist/{entryId}/got");
         member("DELETE /api/v1/wishlist/{entryId}/got");
         member("POST /api/v1/wishlist/{entryId}/dismiss");
