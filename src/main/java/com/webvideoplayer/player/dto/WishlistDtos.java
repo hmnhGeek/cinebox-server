@@ -20,6 +20,13 @@ public final class WishlistDtos {
     }
 
     /** A wanted film that appears to be in the library now. */
+    /** What to search for. The title may be left out when an actor or director is named. */
+    public record Query(String title, String year, String actor, String director, String language) {
+        public static Query titled(String title) {
+            return new Query(title, null, null, null, null);
+        }
+    }
+
     /** A library film that can be marked as the wanted one. */
     public record Owned(String mediaItemId, String title, Integer year, String collectionName) {
     }

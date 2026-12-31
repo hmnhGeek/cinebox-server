@@ -20,6 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.webvideoplayer.player.tmdb.TmdbMovie;
+import java.util.stream.Collectors;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
@@ -133,26 +135,42 @@ public class WishlistService {
 
     /* ---------------- searching and adding ---------------- */
 
-    public Matches search(String title) {
-        String wanted = text(title, 200, "title");
-        if (wanted == null) {
-            throw bad("Type a title to search for.");
+    public Matches search(Query query) {
+        String wanted = text(query.title(), 200, "title");
+        String actor = text(query.actor(), 100, "actor");
+        String director = text(query.director(), 100, "director");
+        String language = text(query.language(), 5, "language");
+        Integer year = year(query.year());
+        if (wanted == null && actor == null && director == null) {
+            throw bad("Type a title, an actor or a director to search for.");
         }
+        // Only TMDB can be asked about people and languages.
+        boolean tmdbOnly = actor != null || director != null || language != null;
         List<MetadataProvider> sources = new ArrayList<>();
         providers.find(ProviderRegistry.BUILT_IN).ifPresent(sources::add);
+        List<String> problems = new ArrayList<>();
         // Providers someone added are programs on this computer, so only an administrator runs them.
         if (currentUser.isAdmin()) {
-            catalog.installed().forEach(installed -> catalog.provider(installed.id()).ifPresent(sources::add));
+            List<MetadataProvider> added = new ArrayList<>();
+            catalog.installed().forEach(installed -> catalog.provider(installed.id()).ifPresent(added::add));
+            if (!tmdbOnly) {
+                sources.addAll(added);
+            } else if (!added.isEmpty()) {
+                problems.add("Only TMDB can filter by actor, director or language.");
+            }
         }
         List<Found> found = new ArrayList<>();
-        List<String> problems = new ArrayList<>();
         for (MetadataProvider source : sources) {
             if (source.notReadyReason().isPresent()) {
                 problems.add(source.name() + ": " + source.notReadyReason().get());
                 continue;
             }
             try {
-                source.search(SearchQuery.of(wanted, null, wanted)).stream()
+                List<SearchResult> results = tmdbOnly
+                        ? filtered(wanted, year, actor, director, language, problems)
+                        : source.search(SearchQuery.of(wanted, year, wanted));
+                results.stream()
+                        .filter(result -> year == null || result.year() == null || year.equals(result.year()))
                         .limit(MAX_RESULTS)
                         .forEach(result -> found.add(new Found(source, result)));
             } catch (RuntimeException ex) {
@@ -318,6 +336,42 @@ public class WishlistService {
     }
 
     /* ---------------- helpers ---------------- */
+
+    /** A TMDB search narrowed by people and language. */
+    private List<SearchResult> filtered(String title, Integer year, String actor, String director,
+                                        String language, List<String> problems) {
+        String key = tmdbSettings.getApiKey().orElseThrow();
+        List<TmdbMovie.Summary> films = null;
+        String[] people = {actor, director};
+        for (int i = 0; i < people.length; i++) {
+            if (people[i] == null) {
+                continue;
+            }
+            Optional<Long> person = tmdb.findPerson(key, people[i]);
+            if (person.isEmpty()) {
+                problems.add("TMDB knows no one called " + people[i] + ".");
+                return List.of();
+            }
+            List<TmdbMovie.Summary> theirs = tmdb.filmsOf(key, person.get(), i == 1);
+            if (films == null) {
+                films = theirs;
+            } else {
+                Set<Long> shared = theirs.stream().map(TmdbMovie.Summary::id).collect(Collectors.toSet());
+                films = films.stream().filter(film -> shared.contains(film.id())).toList();
+            }
+        }
+        String typed = WishlistMemory.plain(title);
+        if (films == null) {
+            films = tmdb.search(key, title, year);
+        } else if (!typed.isEmpty()) {
+            films = films.stream().filter(film -> WishlistMemory.plain(film.title()).contains(typed)).toList();
+        }
+        return films.stream()
+                .filter(film -> language == null || language.equalsIgnoreCase(film.originalLanguage()))
+                .map(film -> new SearchResult(Long.toString(film.id()), film.title(), null,
+                        film.year(), film.overview(), film.posterPath()))
+                .toList();
+    }
 
     private record Library(Map<String, MediaItem> items, Map<String, String> names) {
     }

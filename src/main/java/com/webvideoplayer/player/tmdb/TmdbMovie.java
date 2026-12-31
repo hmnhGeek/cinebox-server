@@ -39,7 +39,8 @@ public record TmdbMovie(
             String title,
             Integer year,
             String overview,
-            String posterPath
+            String posterPath,
+            String originalLanguage
     ) {
     }
 }

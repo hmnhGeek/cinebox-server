@@ -3,6 +3,7 @@ package com.webvideoplayer.player.services.impl;
 import com.webvideoplayer.player.auth.CurrentUser;
 import com.webvideoplayer.player.auth.SignedIn;
 import com.webvideoplayer.player.dto.WishlistDtos.Entry;
+import com.webvideoplayer.player.dto.WishlistDtos.Query;
 import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.entities.MediaRating;
@@ -172,11 +173,11 @@ class WishlistServiceTest {
         when(movie.posterPath()).thenReturn("/poster.png");
         when(tmdbSettings.getApiKey()).thenReturn(Optional.of("key"));
         when(tmdb.search(any(), any(), any()))
-                .thenReturn(List.of(new TmdbMovie.Summary(5, "Stone Harbour", 2001, "x", "/poster.png")));
+                .thenReturn(List.of(new TmdbMovie.Summary(5, "Stone Harbour", 2001, "x", "/poster.png", "en")));
         when(tmdb.details(any(), eq(5L))).thenReturn(movie);
         when(tmdb.downloadImage(any(), any())).thenReturn(png());
 
-        var matches = wishlist.search("stone");
+        var matches = wishlist.search(Query.titled("stone"));
         assertTrue(matches.results().getFirst().hasPoster(), "TMDB results carry their poster");
 
         Path marker = DIR.resolve("profiles").resolve(".cinebox-profile-storage");
@@ -208,6 +209,28 @@ class WishlistServiceTest {
         Entry got = wishlist.got(wanted.id(), null);
         assertTrue(got.got());
         assertFalse(got.inLibrary());
+    }
+
+    @Test
+    void searchNarrowsByActorDirectorYearAndLanguage() {
+        when(tmdbSettings.getApiKey()).thenReturn(Optional.of("key"));
+        when(tmdb.findPerson(any(), eq("Ana Roy"))).thenReturn(Optional.of(1L));
+        when(tmdb.findPerson(any(), eq("Vik Das"))).thenReturn(Optional.of(2L));
+        var shared = new TmdbMovie.Summary(10, "Blue Kite", 2004, "x", null, "hi");
+        when(tmdb.filmsOf(any(), eq(1L), eq(false))).thenReturn(List.of(shared,
+                new TmdbMovie.Summary(11, "Red Kite", 2004, "x", null, "en"),
+                new TmdbMovie.Summary(12, "Old Tide", 1990, "x", null, "hi")));
+        when(tmdb.filmsOf(any(), eq(2L), eq(true))).thenReturn(List.of(shared));
+
+        assertEquals(List.of("Blue Kite", "Red Kite"), titles(new Query(null, "2004", "Ana Roy", null, null)));
+        assertEquals(List.of("Blue Kite"), titles(new Query("kite", null, "Ana Roy", null, "hi")));
+        assertEquals(List.of("Blue Kite"), titles(new Query(null, null, "Ana Roy", "Vik Das", null)));
+        assertTrue(titles(new Query(null, null, "Nobody", null, null)).isEmpty());
+        assertThrows(ResponseStatusException.class, () -> wishlist.search(new Query(" ", "2004", null, null, "hi")));
+    }
+
+    private List<String> titles(Query query) {
+        return wishlist.search(query).results().stream().map(match -> match.title()).toList();
     }
 
     private MediaItem film(String title) {

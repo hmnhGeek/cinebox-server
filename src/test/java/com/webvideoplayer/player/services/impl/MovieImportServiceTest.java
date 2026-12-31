@@ -72,7 +72,7 @@ class MovieImportServiceTest {
         when(async.getSyncStatus("c1"))
                 .thenReturn(CollectionSyncStatus.COMPLETED);
         when(tmdb.search(anyString(), anyString(), any()))
-                .thenReturn(List.of(new Summary(7, "The Matrix", 1999, "x", null)));
+                .thenReturn(List.of(new Summary(7, "The Matrix", 1999, "x", null, "en")));
         when(tmdb.details(anyString(), eq(7L))).thenReturn(movie());
         when(tmdb.downloadImage(any(), anyString())).thenReturn(jpeg());
 

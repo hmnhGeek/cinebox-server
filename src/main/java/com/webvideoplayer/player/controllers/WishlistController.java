@@ -20,9 +20,6 @@ public class WishlistController {
 
     private final WishlistService wishlist;
 
-    public record SearchRequest(String title) {
-    }
-
     public record PickRequest(String token, Integer index, String link) {
     }
 
@@ -38,8 +35,8 @@ public class WishlistController {
     }
 
     @PostMapping("/search")
-    public Matches search(@RequestBody SearchRequest request) {
-        return wishlist.search(request.title());
+    public Matches search(@RequestBody Query request) {
+        return wishlist.search(request);
     }
 
     @GetMapping("/search/{token}/{index}/picture")
