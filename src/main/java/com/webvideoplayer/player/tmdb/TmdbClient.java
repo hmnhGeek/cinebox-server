@@ -107,7 +107,8 @@ public class TmdbClient {
                     id,
                     text(movie.get("title")),
                     yearOf(text(movie.get("release_date"))),
-                    text(movie.get("overview"))
+                    text(movie.get("overview")),
+                    text(movie.get("poster_path"))
             ));
         }
 

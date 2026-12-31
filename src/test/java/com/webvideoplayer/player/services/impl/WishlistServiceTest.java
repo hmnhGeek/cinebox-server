@@ -7,12 +7,16 @@ import com.webvideoplayer.player.entities.Collection;
 import com.webvideoplayer.player.entities.MediaItem;
 import com.webvideoplayer.player.entities.MediaRating;
 import com.webvideoplayer.player.repositories.*;
+import com.webvideoplayer.player.services.impl.TmdbSettingsService;
+import com.webvideoplayer.player.tmdb.TmdbClient;
+import com.webvideoplayer.player.tmdb.TmdbMovie;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -24,9 +28,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 @SpringBootTest
 class WishlistServiceTest {
@@ -51,6 +60,9 @@ class WishlistServiceTest {
         r.add("cinebox.person-profiles.storage.key-file", () -> DIR.resolve("img.key").toString());
         r.add("cinebox.providers.root", () -> DIR.resolve("providers").toString());
     }
+
+    @MockitoBean TmdbClient tmdb;
+    @MockitoBean TmdbSettingsService tmdbSettings;
 
     @Autowired WishlistService wishlist;
     @Autowired WishlistMemory memory;
@@ -151,6 +163,34 @@ class WishlistServiceTest {
         assertTrue(wishlist.got(wanted.id(), null).inLibrary());
         assertFalse(wishlist.wantAgain(wanted.id()).got());
         assertTrue(wishlist.list().arrived().isEmpty());
+    }
+
+    @Test
+    void picturesThatCouldNotBeSavedArriveOnceStorageIsBack() throws IOException {
+        TmdbMovie movie = mock(TmdbMovie.class);
+        when(movie.title()).thenReturn("Stone Harbour");
+        when(movie.posterPath()).thenReturn("/poster.png");
+        when(tmdbSettings.getApiKey()).thenReturn(Optional.of("key"));
+        when(tmdb.search(any(), any(), any()))
+                .thenReturn(List.of(new TmdbMovie.Summary(5, "Stone Harbour", 2001, "x", "/poster.png")));
+        when(tmdb.details(any(), eq(5L))).thenReturn(movie);
+        when(tmdb.downloadImage(any(), any())).thenReturn(png());
+
+        var matches = wishlist.search("stone");
+        assertTrue(matches.results().getFirst().hasPoster(), "TMDB results carry their poster");
+
+        Path marker = DIR.resolve("profiles").resolve(".cinebox-profile-storage");
+        Files.delete(marker);
+        Entry added;
+        try {
+            added = wishlist.add(matches.token(), 0);
+            assertNull(added.poster());
+        } finally {
+            Files.writeString(marker, "test");
+        }
+
+        assertNotNull(wishlist.get(added.id()).poster());
+        wishlist.remove(added.id());
     }
 
     private MediaItem film(String title) {

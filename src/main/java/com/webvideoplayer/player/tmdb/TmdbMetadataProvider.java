@@ -58,7 +58,7 @@ public class TmdbMetadataProvider implements MetadataProvider {
                         null,
                         match.year(),
                         match.overview(),
-                        null))
+                        match.posterPath()))
                 .toList();
     }
 
@@ -72,7 +72,7 @@ public class TmdbMetadataProvider implements MetadataProvider {
 
         TmdbMovie movie = client.details(apiKey(), Long.parseLong(id.group(1)));
         return new SearchResult(Long.toString(movie.id()), movie.title(), null,
-                movie.year(), movie.overview(), null);
+                movie.year(), movie.overview(), movie.posterPath());
     }
 
     @Override

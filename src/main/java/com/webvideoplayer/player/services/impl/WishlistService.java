@@ -119,6 +119,7 @@ public class WishlistService {
                 || entry.getServicesCheckedAt().isBefore(Instant.now().minus(SERVICES_FRESH)))) {
             checkServices(entry);
         }
+        restorePictures(entry);
         return toDto(entry);
     }
 
@@ -382,6 +383,27 @@ public class WishlistService {
         } catch (RuntimeException ex) {
             return null;
         }
+    }
+
+    /** Fetches pictures that could not be saved when the film was added. */
+    private void restorePictures(WishlistEntry entry) {
+        if (entry.getProviderId() == null || pictures.has(entry.getId(), WishlistPictures.POSTER)) {
+            return;
+        }
+        providers.find(entry.getProviderId())
+                .filter(provider -> provider.notReadyReason().isEmpty())
+                .ifPresent(provider -> {
+                    MovieDetails details;
+                    try {
+                        details = provider.details(entry.getProviderItemId());
+                    } catch (RuntimeException ex) {
+                        return;
+                    }
+                    keep(entry, WishlistPictures.POSTER,
+                            download(provider, details.poster(), MetadataProvider.ImageKind.POSTER));
+                    keep(entry, WishlistPictures.BACKDROP,
+                            download(provider, details.backdrop(), MetadataProvider.ImageKind.BACKDROP));
+                });
     }
 
     /** A picture is an extra: without it the film is still added. */

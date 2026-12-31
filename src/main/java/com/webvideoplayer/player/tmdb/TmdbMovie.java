@@ -38,7 +38,8 @@ public record TmdbMovie(
             long id,
             String title,
             Integer year,
-            String overview
+            String overview,
+            String posterPath
     ) {
     }
 }
