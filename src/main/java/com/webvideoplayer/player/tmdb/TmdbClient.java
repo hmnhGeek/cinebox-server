@@ -209,6 +209,26 @@ public class TmdbClient {
     }
 
     /**
+     * Where a film can be watched in one country, as "kind|service" lines. TMDB has this from
+     * JustWatch.
+     */
+    public List<String> watchServices(String apiKey, long id, String region) {
+        Map<String, Object> country = map(map(getJson(apiKey, "/movie/" + id + "/watch/providers", Map.of())
+                .get("results")).get(region));
+        Set<String> found = new LinkedHashSet<>();
+        for (String[] kind : new String[][]{{"free", "free"}, {"ads", "free"}, {"flatrate", "stream"},
+                {"rent", "rent"}, {"buy", "buy"}}) {
+            for (Object row : list(country.get(kind[0]))) {
+                String name = text(map(row).get("provider_name"));
+                if (name != null) {
+                    found.add(kind[1] + "|" + name);
+                }
+            }
+        }
+        return List.copyOf(found);
+    }
+
+    /**
      * Downloads an image, or returns null when it is missing, too large
      * or not a JPEG/PNG. Only the fixed TMDB image host is contacted.
      */

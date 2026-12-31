@@ -8,6 +8,9 @@ import com.webvideoplayer.player.repositories.WatchProgressRepository;
 import lombok.RequiredArgsConstructor;
 import com.webvideoplayer.player.services.impl.ProfileImageCipher;
 import com.webvideoplayer.player.services.impl.UserAvatarStorage;
+import com.webvideoplayer.player.services.impl.WishlistPictures;
+import com.webvideoplayer.player.entities.WishlistEntry;
+import com.webvideoplayer.player.repositories.WishlistEntryRepository;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -38,6 +41,8 @@ public class UserAdminService {
     private final com.webvideoplayer.player.repositories.MediaRatingRepository ratings;
     private final com.webvideoplayer.player.repositories.MediaBookmarkRepository bookmarks;
     private final PlaylistItemRepository playlistItems;
+    private final WishlistEntryRepository wishlist;
+    private final WishlistPictures wishlistPictures;
     private final Accounts accounts;
 
     public record Account(String id, String username, String displayName, Role role, boolean enabled,
@@ -144,6 +149,14 @@ public class UserAdminService {
         diaryEntries.deleteByOwnerId(id);
         ratings.deleteByOwnerId(id);
         bookmarks.deleteByOwnerId(id);
+        for (WishlistEntry wanted : wishlist.findByOwnerIdOrderByCreatedAtDesc(id)) {
+            wishlist.delete(wanted);
+            try {
+                wishlistPictures.remove(wanted.getId());
+            } catch (ResponseStatusException unavailable) {
+                // As with the avatar: an unreadable picture under an opaque name stays behind.
+            }
+        }
         users.delete(user);
         try {
             avatars.remove(id);

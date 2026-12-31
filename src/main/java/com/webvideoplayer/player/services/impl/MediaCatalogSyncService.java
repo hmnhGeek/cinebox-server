@@ -82,6 +82,7 @@ public class MediaCatalogSyncService {
     private final MediaItemNfoStatusRepository mediaItemNfoStatusRepository;
 
     private final PersonRepository personRepository;
+    private final WishlistMemory wishlist;
     private final PersonResolver personResolver;
     private final GenreRepository genreRepository;
     private final StudioRepository studioRepository;
@@ -831,6 +832,7 @@ public class MediaCatalogSyncService {
     private void deleteIndexedItem(MediaItem item) {
 
         String itemId = item.getId();
+        wishlist.beforeRemoval(item);
 
         playbackProgressRepository.deleteByMediaItem_Id(itemId);
         watchProgressRepository.deleteByMediaItem_Id(itemId);

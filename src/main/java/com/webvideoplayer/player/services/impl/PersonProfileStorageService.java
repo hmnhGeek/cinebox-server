@@ -63,9 +63,20 @@ public class PersonProfileStorageService {
         }
 
         try {
-            byte[] bytes = file.getBytes();
+            return store(personId, imageType, file.getBytes());
+        } catch (IOException ex) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Profile image storage is unavailable");
+        }
+    }
 
-            if (bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES) {
+    /** The same, for a picture CineBox already holds. */
+    String store(String personId, String imageType, byte[] bytes) {
+        validatePersonId(personId);
+        validateImageType(imageType);
+        try {
+            if (bytes == null || bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES) {
                 throw new ResponseStatusException(
                         HttpStatus.PAYLOAD_TOO_LARGE,
                         "Images must be between 1 byte and 15 MB");
@@ -348,7 +359,9 @@ public class PersonProfileStorageService {
     private boolean hasEncryptedImages(Path root) throws IOException {
         Path studios = StudioBannerStorage.rootBeside(root);
         Path users = UserAvatarStorage.rootBeside(root);
+        Path wishlist = WishlistPictures.rootBeside(root);
         return containsEncryptedFiles(root)
+                || Files.isDirectory(wishlist) && containsEncryptedFiles(wishlist)
                 || Files.isDirectory(studios) && containsEncryptedFiles(studios)
                 || Files.isDirectory(users) && containsEncryptedFiles(users);
     }
