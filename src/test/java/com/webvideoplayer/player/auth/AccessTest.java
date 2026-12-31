@@ -82,6 +82,7 @@ class AccessTest {
     int port;
 
     @Autowired CollectionRepository collections;
+    @Autowired WishlistEntryRepository wishes;
     @Autowired PhotoCollectionRepository photoCollections;
     @Autowired MediaItemRepository items;
     @Autowired MediaMetadataRepository metadata;
@@ -321,6 +322,13 @@ class AccessTest {
         assertEquals(404, call("DELETE", "/api/v1/playlists/" + adminPlaylist, member, null).statusCode());
         assertEquals("[]", get("/api/v1/playlists", member).body());
 
+        WishlistEntry wish = new WishlistEntry();
+        wish.setOwnerId(CurrentUser.FIRST_ADMIN_ID);
+        wish.setTitle(SECRET + " wanted film");
+        adminWish = wishes.save(wish).getId();
+        assertEquals(404, get("/api/v1/wishlist/" + adminWish, member).statusCode());
+        assertEquals(404, call("DELETE", "/api/v1/wishlist/" + adminWish, member, null).statusCode());
+
         List<String> leaks = new ArrayList<>();
         for (Map.Entry<String, AccessRules.Rule> entry : AccessRules.all().entrySet()) {
             if (!entry.getKey().startsWith("GET ") || entry.getValue().level() != AccessRules.Level.MEMBER) {
@@ -371,6 +379,7 @@ class AccessTest {
 
     /** A playlist of the administrator's, which a member must not be able to read. */
     private static String adminPlaylist;
+    private static String adminWish;
 
     private static List<String> requests(String route, Side side) {
         String path = route
@@ -384,6 +393,9 @@ class AccessTest {
                 .replace("{trackId}", "missing")
                 .replace("{imageId}", "missing")
                 .replace("{playlistId}", adminPlaylist)
+                .replace("{entryId}", adminWish)
+                .replace("{token}", "missing")
+                .replace("{index}", "0")
                 .replace("{pictureId}", "missing")
                 .replace("{id}", route.contains("/photos/") ? side.photos() : side.collection());
         List<String> queries = switch (route) {

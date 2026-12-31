@@ -1,5 +1,8 @@
 package com.webvideoplayer.player.tmdb;
 
+import java.util.Optional;
+import java.util.Objects;
+import java.util.Comparator;
 import com.webvideoplayer.player.tmdb.TmdbMovie.CastMember;
 import com.webvideoplayer.player.tmdb.TmdbMovie.Summary;
 import lombok.extern.slf4j.Slf4j;
@@ -96,22 +99,55 @@ public class TmdbClient {
         List<Summary> found = new ArrayList<>();
 
         for (Object row : list(json.get("results"))) {
-            Map<String, Object> movie = map(row);
-            Long id = number(movie.get("id"));
-
-            if (id == null || text(movie.get("title")) == null) {
-                continue;
-            }
-
-            found.add(new Summary(
-                    id,
-                    text(movie.get("title")),
-                    yearOf(text(movie.get("release_date"))),
-                    text(movie.get("overview"))
-            ));
+            summaryOf(map(row)).ifPresent(found::add);
         }
 
         return found;
+    }
+
+    /** The TMDB id of the best known person of this name. */
+    public Optional<Long> findPerson(String apiKey, String name) {
+        Map<String, Object> json = getJson(apiKey, "/search/person",
+                Map.of("query", name, "include_adult", "false", "language", "en-US"));
+        return list(json.get("results")).stream()
+                .map(row -> number(map(row).get("id")))
+                .filter(Objects::nonNull)
+                .findFirst();
+    }
+
+    /** The films a person acted in, or directed, best known first. */
+    public List<Summary> filmsOf(String apiKey, long personId, boolean directed) {
+        Map<String, Object> json = getJson(apiKey, "/person/" + personId + "/movie_credits",
+                Map.of("language", "en-US"));
+        Map<Long, Summary> found = new LinkedHashMap<>();
+
+        list(json.get(directed ? "crew" : "cast")).stream()
+                .map(this::map)
+                .filter(movie -> !Boolean.TRUE.equals(movie.get("adult")))
+                .filter(movie -> !directed || "Director".equals(text(movie.get("job"))))
+                .sorted(Comparator.comparingDouble((Map<String, Object> movie) ->
+                        movie.get("popularity") instanceof Number n ? n.doubleValue() : 0).reversed())
+                .forEach(movie -> summaryOf(movie)
+                        .ifPresent(summary -> found.putIfAbsent(summary.id(), summary)));
+
+        return new ArrayList<>(found.values());
+    }
+
+    private Optional<Summary> summaryOf(Map<String, Object> movie) {
+        Long id = number(movie.get("id"));
+
+        if (id == null || text(movie.get("title")) == null) {
+            return Optional.empty();
+        }
+
+        return Optional.of(new Summary(
+                id,
+                text(movie.get("title")),
+                yearOf(text(movie.get("release_date"))),
+                text(movie.get("overview")),
+                text(movie.get("poster_path")),
+                text(movie.get("original_language"))
+        ));
     }
 
     public TmdbMovie details(String apiKey, long id) {
@@ -206,6 +242,26 @@ public class TmdbClient {
                 text(m.get("poster_path")),
                 text(m.get("backdrop_path"))
         );
+    }
+
+    /**
+     * Where a film can be watched in one country, as "kind|service" lines. TMDB has this from
+     * JustWatch.
+     */
+    public List<String> watchServices(String apiKey, long id, String region) {
+        Map<String, Object> country = map(map(getJson(apiKey, "/movie/" + id + "/watch/providers", Map.of())
+                .get("results")).get(region));
+        Set<String> found = new LinkedHashSet<>();
+        for (String[] kind : new String[][]{{"free", "free"}, {"ads", "free"}, {"flatrate", "stream"},
+                {"rent", "rent"}, {"buy", "buy"}}) {
+            for (Object row : list(country.get(kind[0]))) {
+                String name = text(map(row).get("provider_name"));
+                if (name != null) {
+                    found.add(kind[1] + "|" + name);
+                }
+            }
+        }
+        return List.copyOf(found);
     }
 
     /**

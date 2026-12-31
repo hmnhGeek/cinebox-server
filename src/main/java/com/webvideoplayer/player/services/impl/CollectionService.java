@@ -79,6 +79,7 @@ public class CollectionService {
     private final com.webvideoplayer.player.repositories.MediaBookmarkRepository mediaBookmarkRepository;
     private final MediaItemNfoStatusRepository mediaItemNfoStatusRepository;
     private final VideoThumbnailService videoThumbnails;
+    private final WishlistMemory wishlist;
 
     public Collection addCollection(
             String title,
@@ -157,6 +158,7 @@ public class CollectionService {
         for (MediaItem item : items) {
 
             String itemId = item.getId();
+            wishlist.beforeRemoval(item);
 
             playbackProgressRepository.deleteByMediaItem_Id(itemId);
             watchProgressRepository.deleteByMediaItem_Id(itemId);

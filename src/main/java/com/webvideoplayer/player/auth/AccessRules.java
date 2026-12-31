@@ -167,6 +167,22 @@ public final class AccessRules {
         member("PUT /api/v1/playlists/{playlistId}/media-items/{mediaItemId}", MEDIA);
         member("DELETE /api/v1/playlists/{playlistId}/media-items/{mediaItemId}", MEDIA);
 
+        // Wishlist: the service only ever finds the viewer's own.
+        member("GET /api/v1/wishlist");
+        member("POST /api/v1/wishlist");
+        member("POST /api/v1/wishlist/search");
+        member("GET /api/v1/wishlist/search/{token}/{index}/picture");
+        member("POST /api/v1/wishlist/from-search");
+        member("GET /api/v1/wishlist/{entryId}");
+        member("PUT /api/v1/wishlist/{entryId}");
+        member("DELETE /api/v1/wishlist/{entryId}");
+        member("GET /api/v1/wishlist/{entryId}/library");
+        member("PUT /api/v1/wishlist/{entryId}/got");
+        member("DELETE /api/v1/wishlist/{entryId}/got");
+        member("POST /api/v1/wishlist/{entryId}/dismiss");
+        member("GET /api/v1/wishlist/{entryId}/poster");
+        member("GET /api/v1/wishlist/{entryId}/backdrop");
+
         member("GET /api/v1/search/suggestions");
         member("GET /api/v1/search/results");
         member("GET /api/v1/search/studios");
