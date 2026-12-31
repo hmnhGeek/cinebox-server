@@ -16,6 +16,7 @@ The web interface lives in the companion repository, [cinebox](https://github.co
 - Video previews generated with ffmpeg.
 - Actor profiles with encrypted-at-rest images.
 - Continue watching, with remembered playback positions.
+- A private wishlist per account: films found through TMDB or an approved provider, or added by hand, with where to watch them, a note and a saved link. Its pictures are encrypted and included in backups. Streaming availability is from JustWatch, through TMDB, for India unless `cinebox.wishlist.region` says otherwise.
 - Metadata management with NFO read and write-back, and optional TMDB import.
 - Optional chat assistant (Groq) for natural-language search and recommendations, covering movies and photos.
 - Library database encrypted with SQLCipher (AES-256).
