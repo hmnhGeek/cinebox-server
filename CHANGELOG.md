@@ -4,6 +4,10 @@ All notable changes to this project are recorded here. Every commit adds an entr
 
 ## Unreleased
 
+## 2.7.0 - 2027-01-01
+
+Release of CineBox 2.7.0.
+
 ### Fixed
 - TMDB search results carry their poster, so their thumbnails show. A wishlist film whose pictures could not be saved gets them when it is next opened.
 
